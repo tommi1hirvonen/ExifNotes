@@ -4,6 +4,7 @@ kotlin = "2.4.10"
 coreKtx = "1.15.0"
 junit = "4.13.2"
 junitAndroidx = "1.2.1"
+robolectric = "4.17"
 espressoCore = "3.6.1"
 appcompat = "1.7.1"
 material = "1.12.0"
@@ -60,6 +61,7 @@ hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.r
 apache-commons-text = { group = "org.apache.commons", name = "commons-text", version.ref = "text" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitAndroidx" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 androidx-compose-test-junit = { group = "androidx.compose.ui", name = "ui-test-junit4" }

@@ -1,0 +1,166 @@
+package com.tommihirvonen.exifnotes.database
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import com.tommihirvonen.exifnotes.data.Database
+import com.tommihirvonen.exifnotes.core.entities.AttachmentType
+import com.tommihirvonen.exifnotes.core.entities.Filter
+import com.tommihirvonen.exifnotes.data.constants.*
+import com.tommihirvonen.exifnotes.data.integrity.ExifNotesIntegrityCheck
+import com.tommihirvonen.exifnotes.data.repositories.FilterRepository
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class DatabaseMigrationTest {
+    private lateinit var context: Context
+    private var database: Database? = null
+
+    @Before
+    fun setUp() {
+        context = RuntimeEnvironment.getApplication()
+        context.deleteDatabase("filmnotes.db")
+    }
+
+    @After
+    fun tearDown() {
+        database?.close()
+        context.deleteDatabase("filmnotes.db")
+    }
+
+    @Test
+    fun fresh_database_has_current_schema_and_passes_integrity_check() {
+        val db = Database(context)
+        database = db
+        val sqlite = db.writableDatabase
+
+        assertEquals(27, sqlite.version)
+        for (table in listOf(TABLE_CAMERAS, TABLE_LENSES, TABLE_FILTERS, TABLE_ROLLS,
+                TABLE_FRAMES, TABLE_FILM_STOCKS, TABLE_LABELS, TABLE_LINK_ROLL_LABEL)) {
+            assertTrue("Missing table $table", sqlite.rawQuery(
+                "select 1 from sqlite_master where type='table' and name=?", arrayOf(table)
+            ).use { it.moveToFirst() })
+        }
+        assertTrue(ExifNotesIntegrityCheck(sqlite).runCheck())
+        assertColumnExists(sqlite, TABLE_FILTERS, KEY_FILTER_TYPE)
+        assertColumnExists(sqlite, TABLE_FILTERS, KEY_FILTER_FACTOR)
+        assertColumnExists(sqlite, TABLE_FRAMES, KEY_TIME_ZONE_ID)
+        assertColumnExists(sqlite, TABLE_FRAMES, KEY_UTC_OFFSET_SECONDS)
+    }
+
+    @Test
+    fun upgrade_from_25_runs_all_pending_migrations_and_preserves_rows() {
+        createVersion25StartingDatabase()
+        Database(context, 26).use { helper ->
+            val version26 = helper.writableDatabase
+            assertEquals(26, version26.version)
+            version26.rawQuery("select $KEY_FILTER_MAKE, $KEY_FILTER_MODEL, $KEY_FILTER_TYPE, $KEY_FILTER_FACTOR from $TABLE_FILTERS where $KEY_FILTER_ID=7", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Hoya", it.getString(0))
+                assertEquals("ND", it.getString(1))
+                assertEquals(0, it.getInt(2))
+                assertEquals("1.0", it.getString(3))
+            }
+            assertColumnDoesNotExist(version26, TABLE_FRAMES, KEY_TIME_ZONE_ID)
+            assertColumnDoesNotExist(version26, TABLE_FRAMES, KEY_UTC_OFFSET_SECONDS)
+        }
+
+        val sqlite = upgradedDatabase()
+        assertEquals(27, sqlite.version)
+        assertTrue(ExifNotesIntegrityCheck(sqlite).runCheck())
+        sqlite.rawQuery("select $KEY_FILTER_MAKE, $KEY_FILTER_MODEL, $KEY_FILTER_TYPE, $KEY_FILTER_FACTOR from $TABLE_FILTERS where $KEY_FILTER_ID=7", null).use {
+            assertTrue(it.moveToFirst())
+            assertEquals("Hoya", it.getString(0))
+            assertEquals("ND", it.getString(1))
+            assertEquals(0, it.getInt(2))
+            assertEquals("1.0", it.getString(3))
+        }
+        sqlite.rawQuery("select $KEY_ROLL_ID, $KEY_COUNT, $KEY_FRAME_ID, $KEY_DATE, $KEY_TIME_ZONE_ID, $KEY_UTC_OFFSET_SECONDS from $TABLE_FRAMES where $KEY_FRAME_ID=9", null).use {
+            assertTrue(it.moveToFirst())
+            assertEquals(3L, it.getLong(0))
+            assertEquals(1, it.getInt(1))
+            assertEquals(9L, it.getLong(2))
+            assertEquals("2024-06-01T10:20:30", it.getString(3))
+            assertTrue(it.isNull(4))
+            assertTrue(it.isNull(5))
+        }
+
+        assertEquals(1, sqlite.update(TABLE_FRAMES, ContentValues().apply {
+            put(KEY_TIME_ZONE_ID, "Europe/Helsinki")
+            put(KEY_UTC_OFFSET_SECONDS, 10800)
+        }, "$KEY_FRAME_ID=?", arrayOf("9")))
+        sqlite.rawQuery("select $KEY_TIME_ZONE_ID, $KEY_UTC_OFFSET_SECONDS from $TABLE_FRAMES where $KEY_FRAME_ID=9", null).use {
+            assertTrue(it.moveToFirst())
+            assertEquals("Europe/Helsinki", it.getString(0))
+            assertEquals(10800, it.getInt(1))
+        }
+    }
+
+    @Test
+    fun filter_repository_round_trips_type_and_factor() {
+        val helper = Database(context)
+        database = helper
+        helper.writableDatabase
+        val repository = FilterRepository(helper)
+
+        val added = repository.addFilter(Filter(make = "Nikon", model = "TC-20E", type = AttachmentType.Teleconverter, factor = 2.0))
+        assertTrue(added.id > 0)
+        assertEquals(added, repository.getFilter(added.id))
+
+        val updated = added.copy(type = AttachmentType.FocalReducer, factor = 0.71)
+        assertEquals(1, repository.updateFilter(updated))
+        assertEquals(updated, repository.getFilter(added.id))
+        assertEquals(listOf(updated), repository.filters)
+    }
+
+    private fun upgradedDatabase(): SQLiteDatabase {
+        val helper = Database(context)
+        database = helper
+        return helper.writableDatabase
+    }
+
+    private fun createVersion25StartingDatabase() {
+        Database(context, 25).use { helper ->
+            val sqlite = helper.writableDatabase
+            sqlite.insert(TABLE_FILTERS, null, ContentValues().apply {
+                put(KEY_FILTER_ID, 7L)
+                put(KEY_FILTER_MAKE, "Hoya")
+                put(KEY_FILTER_MODEL, "ND")
+            })
+            val rollId = sqlite.insert(TABLE_ROLLS, null, ContentValues().apply {
+                put(KEY_ROLL_ID, 3L)
+                put(KEY_ROLLNAME, "Fixture roll")
+                put(KEY_ROLL_DATE, "2024-06-01T10:20:30")
+            })
+            sqlite.insert(TABLE_FRAMES, null, ContentValues().apply {
+                put(KEY_FRAME_ID, 9L)
+                put(KEY_ROLL_ID, rollId)
+                put(KEY_COUNT, 1)
+                put(KEY_DATE, "2024-06-01T10:20:30")
+            })
+        }
+    }
+
+    private fun assertColumnExists(sqlite: SQLiteDatabase, table: String, column: String) {
+        sqlite.rawQuery("pragma table_info($table)", null).use { cursor ->
+            val nameColumn = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) if (cursor.getString(nameColumn) == column) return
+        }
+        fail("Missing column $table.$column")
+    }
+
+    private fun assertColumnDoesNotExist(sqlite: SQLiteDatabase, table: String, column: String) {
+        sqlite.rawQuery("pragma table_info($table)", null).use { cursor ->
+            val nameColumn = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) assertNotEquals(column, cursor.getString(nameColumn))
+        }
+    }
+}

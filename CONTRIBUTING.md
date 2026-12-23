@@ -55,6 +55,16 @@ If you feel like you're up to the task, code contributions are most welcome! Her
     - Link to the issue
 - After the pull request has been reviewed and finalized, the maintainer(s) will merge the changes to the master branch.
 
+### Running automated tests
+
+Use the Gradle wrapper from the repository root. Android Studio's bundled JDK can be selected in Android Studio under **Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK**. From a terminal, set `JAVA_HOME` to Android Studio's `jbr` directory if Java is not already on `PATH`.
+
+Run all local JVM unit tests with `./gradlew testDebugUnitTest` (Windows: `gradlew.bat testDebugUnitTest`). Run Android instrumentation tests with `./gradlew connectedDebugAndroidTest` (Windows: `gradlew.bat connectedDebugAndroidTest`); this needs a running emulator or attached device. To focus on one module, use a qualified task such as `./gradlew :data:testDebugUnitTest`.
+
+Data database and repository tests use Robolectric and run on the JVM with Android resources enabled; they do not need an emulator. Run `:data:testDebugUnitTest` after changing schema creation, migrations, database integrity rules, or repository persistence/query behavior. Every schema change should cover fresh database creation and upgrades from affected earlier versions, including preservation/default behavior for existing rows. Keep tests independent of network services and API credentials.
+
+The `CREATE_*` statements define the frozen v25 baseline. Do not change them for later schema versions; add schema changes as migrations in `Database.onUpgrade` and increment `DATABASE_VERSION`. Migration guards should check both `oldVersion` and `newVersion`. Fresh databases replay migrations from the baseline, so the migration tests cover the same path used by new installs.
+
 ### Setting up
 
 There are a couple of additional steps you need to take to fully set up your development environment in addition to cloning the repository and configuring Android Studio. Place the following two files in your project root. They must not be placed into version control since they will contain sensitive information.
