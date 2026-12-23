@@ -20,6 +20,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.seconds
 
 @Singleton
 class TimeZoneService(private val httpClient: HttpClient, private val apiKey: String) {
@@ -37,7 +38,7 @@ class TimeZoneService(private val httpClient: HttpClient, private val apiKey: St
             return null
         }
         return try {
-            withTimeoutOrNull(10_000) {
+            withTimeoutOrNull(10.seconds) {
                 withContext(Dispatchers.IO) {
                     val response = httpClient.get("https://maps.googleapis.com/maps/api/timezone/json") {
                         parameter("location", "${location.latitude},${location.longitude}")
