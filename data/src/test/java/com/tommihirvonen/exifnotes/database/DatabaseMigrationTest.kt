@@ -57,6 +57,94 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun fresh_database_populates_pre_added_film_stocks() {
+        Database(context).use { helper ->
+            val sqlite = helper.writableDatabase
+
+            assertTrue(countRows(sqlite, TABLE_FILM_STOCKS) > 0)
+            sqlite.rawQuery(
+                "select $KEY_FILM_ISO, $KEY_FILM_IS_PREADDED from $TABLE_FILM_STOCKS " +
+                        "where $KEY_FILM_MANUFACTURER_NAME=? and $KEY_FILM_STOCK_NAME=?",
+                arrayOf("ADOX", "CMS 20 II")
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(20, cursor.getInt(0))
+                assertEquals(1, cursor.getInt(1))
+            }
+        }
+    }
+
+    @Test
+    fun film_stock_population_is_idempotent_and_keeps_existing_rows() {
+        Database(context).use { helper ->
+            val sqlite = helper.writableDatabase
+            val seededCount = countRows(sqlite, TABLE_FILM_STOCKS)
+
+            // Existing catalog entries must not be overwritten by later population runs.
+            assertEquals(1, sqlite.update(
+                TABLE_FILM_STOCKS,
+                ContentValues().apply { put(KEY_FILM_ISO, 777) },
+                "$KEY_FILM_MANUFACTURER_NAME=? and $KEY_FILM_STOCK_NAME=?",
+                arrayOf("ADOX", "CMS 20 II")
+            ))
+            sqlite.insert(TABLE_FILM_STOCKS, null, ContentValues().apply {
+                put(KEY_FILM_MANUFACTURER_NAME, "User Brand")
+                put(KEY_FILM_STOCK_NAME, "Custom 100")
+                put(KEY_FILM_ISO, 100)
+                put(KEY_FILM_IS_PREADDED, false)
+            })
+
+            helper.populateFilmStocks(sqlite)
+            helper.populateFilmStocks(sqlite)
+
+            assertEquals(seededCount + 1, countRows(sqlite, TABLE_FILM_STOCKS))
+            sqlite.rawQuery(
+                "select $KEY_FILM_ISO from $TABLE_FILM_STOCKS " +
+                        "where $KEY_FILM_MANUFACTURER_NAME=? and $KEY_FILM_STOCK_NAME=?",
+                arrayOf("ADOX", "CMS 20 II")
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(777, cursor.getInt(0))
+            }
+            assertEquals(1, sqlite.rawQuery(
+                "select 1 from $TABLE_FILM_STOCKS where $KEY_FILM_MANUFACTURER_NAME=? " +
+                        "and $KEY_FILM_STOCK_NAME=? and $KEY_FILM_IS_PREADDED=0",
+                arrayOf("User Brand", "Custom 100")
+            ).use { if (it.moveToFirst()) 1 else 0 })
+        }
+    }
+
+    @Test
+    fun reopening_current_database_preserves_user_rows_without_reseeding_duplicates() {
+        val seededCount = Database(context).use { helper ->
+            val sqlite = helper.writableDatabase
+            val count = countRows(sqlite, TABLE_FILM_STOCKS)
+            sqlite.insert(TABLE_FILM_STOCKS, null, ContentValues().apply {
+                put(KEY_FILM_MANUFACTURER_NAME, "User Brand")
+                put(KEY_FILM_STOCK_NAME, "Custom 100")
+                put(KEY_FILM_ISO, 100)
+                put(KEY_FILM_IS_PREADDED, false)
+            })
+            count
+        }
+
+        Database(context).use { reopenedHelper ->
+            val reopened = reopenedHelper.writableDatabase
+            assertEquals(seededCount + 1, countRows(reopened, TABLE_FILM_STOCKS))
+            assertEquals(1, reopened.rawQuery(
+                "select 1 from $TABLE_FILM_STOCKS where $KEY_FILM_MANUFACTURER_NAME=? " +
+                        "and $KEY_FILM_STOCK_NAME=? and $KEY_FILM_IS_PREADDED=0",
+                arrayOf("User Brand", "Custom 100")
+            ).use { if (it.moveToFirst()) 1 else 0 })
+            assertTrue(reopened.rawQuery(
+                "select 1 from $TABLE_FILM_STOCKS where $KEY_FILM_MANUFACTURER_NAME=? " +
+                        "and $KEY_FILM_STOCK_NAME=?",
+                arrayOf("ADOX", "CMS 20 II")
+            ).use { it.moveToFirst() })
+        }
+    }
+
+    @Test
     fun upgrade_from_25_runs_all_pending_migrations_and_preserves_rows() {
         createVersion25StartingDatabase()
         Database(context, 26).use { helper ->
@@ -156,6 +244,12 @@ class DatabaseMigrationTest {
         }
         fail("Missing column $table.$column")
     }
+
+    private fun countRows(sqlite: SQLiteDatabase, table: String): Int =
+        sqlite.rawQuery("select count(*) from $table", null).use {
+            assertTrue(it.moveToFirst())
+            it.getInt(0)
+        }
 
     private fun assertColumnDoesNotExist(sqlite: SQLiteDatabase, table: String, column: String) {
         sqlite.rawQuery("pragma table_info($table)", null).use { cursor ->

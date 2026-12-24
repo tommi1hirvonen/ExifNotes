@@ -287,7 +287,7 @@ class Database : SQLiteOpenHelper {
     /**
      * Populate films from resource arrays to the database
      */
-    private fun populateFilmStocks(db: SQLiteDatabase) {
+    internal fun populateFilmStocks(db: SQLiteDatabase) {
         val filmStocks = context.resources.getStringArray(R.array.FilmStocks)
         var counter = 0
         for (s in filmStocks) {
