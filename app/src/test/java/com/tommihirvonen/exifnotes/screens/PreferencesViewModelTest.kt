@@ -17,6 +17,7 @@ import com.tommihirvonen.exifnotes.screens.location.LocationPickViewModel
 import com.tommihirvonen.exifnotes.screens.settings.SettingsViewModel
 import com.tommihirvonen.exifnotes.screens.settings.SettingsWorkScheduler
 import com.tommihirvonen.exifnotes.screens.settings.SettingsDocumentGateway
+import com.tommihirvonen.exifnotes.core.entities.Frame
 import com.tommihirvonen.exifnotes.core.entities.Roll
 import com.tommihirvonen.exifnotes.core.entities.RollFilterMode
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesExportWorker
@@ -26,6 +27,7 @@ import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
 import com.tommihirvonen.exifnotes.theme.Theme
 import com.tommihirvonen.exifnotes.theme.ThemeViewModel
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,7 +39,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import java.io.OutputStream
 import java.time.LocalDateTime
 import org.junit.runner.RunWith
@@ -109,6 +110,10 @@ class PreferencesViewModelTest {
 
     @Test
     fun settingsSchedulesComplementaryPictureWorkersWithUriAndFilenames() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Roll", date = LocalDateTime.now()))
+        fixture.frameRepository.addFrame(Frame(rollId = roll.id, count = 1, date = LocalDateTime.now(), pictureFilename = "photo1.jpg"))
+        fixture.frameRepository.addFrame(Frame(rollId = roll.id, count = 2, date = LocalDateTime.now(), pictureFilename = "photo2.jpg"))
+
         val scheduler = RecordingScheduler()
         val documents = RecordingDocuments()
         val viewModel = settingsViewModel(scheduler, documents)
@@ -120,9 +125,9 @@ class PreferencesViewModelTest {
         assertEquals(2, scheduler.requests.size)
         val exportData = scheduler.requests[0].workSpec.input
         assertEquals(uri.toString(), exportData.getString(ComplementaryPicturesExportWorker.TARGET_URI))
-        assertTrue(exportData.keyValueMap.containsKey(ComplementaryPicturesExportWorker.FILENAMES))
-        assertEquals(uri.toString(), scheduler.requests[1].workSpec.input
-            .getString(ComplementaryPicturesImportWorker.TARGET_URI))
+        assertArrayEquals(arrayOf("photo1.jpg", "photo2.jpg"), exportData.getStringArray(ComplementaryPicturesExportWorker.FILENAMES))
+        val importData = scheduler.requests[1].workSpec.input
+        assertEquals(uri.toString(), importData.getString(ComplementaryPicturesImportWorker.TARGET_URI))
     }
 
     @Test
@@ -138,6 +143,7 @@ class PreferencesViewModelTest {
         assertTrue(succeeded)
         assertFalse(failed)
         assertTrue(documents.outputClosed)
+        assertArrayEquals(fixture.database.getDatabaseFile().readBytes(), documents.output.toByteArray())
     }
 
     @Test
@@ -211,6 +217,20 @@ class PreferencesViewModelTest {
     }
 
     @Test
+    fun databaseImportReportsCacheCopyFailure() {
+        val documents = RecordingDocuments().apply {
+            cacheCopyError = IOException("Failed to read from content provider")
+        }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var error: String? = null
+
+        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), {}, { error = it })
+
+        assertEquals("Failed to read from content provider", error)
+        assertTrue(documents.cacheCopyRequested)
+    }
+
+    @Test
     fun databaseExportReportsUnavailableDestination() {
         val documents = RecordingDocuments().apply { outputAvailable = false }
         val viewModel = settingsViewModel(RecordingScheduler(), documents)
@@ -233,6 +253,7 @@ class PreferencesViewModelTest {
         var name: String? = "backup.db"
         var outputAvailable = true
         var cacheCopyRequested = false
+        var cacheCopyError: IOException? = null
         var cachedFile: File? = null
         var outputClosed = false
         val output = object : ByteArrayOutputStream() {
@@ -242,10 +263,10 @@ class PreferencesViewModelTest {
             }
         }
         override fun displayName(uri: android.net.Uri): String? = name
-        override fun openInput(uri: android.net.Uri): InputStream = ByteArrayInputStream(byteArrayOf())
         override fun openOutput(uri: android.net.Uri): OutputStream? = if (outputAvailable) output else null
         override fun cacheCopy(uri: android.net.Uri): File {
             cacheCopyRequested = true
+            cacheCopyError?.let { throw it }
             cachedFile?.let { return it }
             throw IOException("Not used in this test")
         }
