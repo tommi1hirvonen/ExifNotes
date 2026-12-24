@@ -10,6 +10,9 @@
 
 package com.tommihirvonen.exifnotes.screens
 
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
+import com.google.android.gms.common.api.Status
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.MapType
 import com.tommihirvonen.exifnotes.core.entities.Frame
@@ -29,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -38,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowToast
 import android.os.Looper
 import java.io.IOException
 
@@ -101,6 +106,28 @@ class LocationPickViewModelTest {
     }
 
     @Test
+    fun setLocationHandlesGeocoderServerError() = runBlocking {
+        val client = geocoderClient("Server Error", HttpStatusCode.InternalServerError)
+        val viewModel = LocationPickViewModel(
+            null,
+            application,
+            GeocoderRequestBuilder(client, "key"),
+            LocationService(application),
+            FakePlacesGateway()
+        )
+
+        viewModel.setLocation(LatLng(60.1699, 24.9384))
+
+        assertEquals(LatLng(60.1699, 24.9384), viewModel.location.value)
+        assertNull(viewModel.address.value)
+        assertEquals(
+            application.getString(com.tommihirvonen.exifnotes.R.string.ErrorGettingAddress),
+            viewModel.errorText.value
+        )
+        assertFalse(viewModel.isLoadingAddress.value)
+    }
+
+    @Test
     fun mapAndSearchExpansionStateChangesStayLocal() {
         val client = geocoderClient(successResponse)
         val viewModel = LocationPickViewModel(
@@ -138,9 +165,95 @@ class LocationPickViewModelTest {
         shadowOf(Looper.getMainLooper()).idleFor(1, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(1, gateway.requests)
         assertEquals("Helsinki", viewModel.searchText.value)
-        gateway.onSuccess!!(emptyList())
-        assertTrue(viewModel.suggestions.value.isEmpty())
+        assertEquals("Helsinki", gateway.lastRequest?.query)
+        assertNotNull(gateway.lastRequest?.sessionToken)
+
+        val prediction = AutocompletePrediction.builder("helsinki-id")
+            .setPrimaryText("Helsinki")
+            .build()
+        gateway.onSuccess!!(listOf(prediction))
+        assertEquals(listOf(prediction), viewModel.suggestions.value)
         assertFalse(viewModel.isQueryingSuggestions.value)
+    }
+
+    @Test
+    fun lateAutocompleteSuccessDoesNotOverwriteNewerQueryOrSuggestions() {
+        val gateway = FakePlacesGateway()
+        val client = geocoderClient(successResponse)
+        val viewModel = LocationPickViewModel(
+            null, application, GeocoderRequestBuilder(client, "key"),
+            LocationService(application), gateway
+        )
+
+        viewModel.onSearchTextChange("first", null)
+        shadowOf(Looper.getMainLooper()).idleFor(350, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val oldSuccess = gateway.onSuccess!!
+
+        viewModel.onSearchTextChange("second", null)
+        val firstPrediction = AutocompletePrediction.builder("first-id")
+            .setPrimaryText("First Result")
+            .build()
+        oldSuccess(listOf(firstPrediction))
+
+        assertTrue(viewModel.isQueryingSuggestions.value)
+        assertEquals("second", viewModel.searchText.value)
+        assertTrue(viewModel.suggestions.value.isEmpty())
+    }
+
+    @Test
+    fun clearingSearchTextCancelsPendingQueriesAndClearsSuggestions() {
+        val gateway = FakePlacesGateway()
+        val client = geocoderClient(successResponse)
+        val viewModel = LocationPickViewModel(
+            null, application, GeocoderRequestBuilder(client, "key"),
+            LocationService(application), gateway
+        )
+
+        viewModel.onSearchTextChange("query", null)
+        shadowOf(Looper.getMainLooper()).idleFor(350, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val oldSuccess = gateway.onSuccess!!
+
+        viewModel.onSearchTextChange("", null)
+        assertFalse(viewModel.isQueryingSuggestions.value)
+        assertTrue(viewModel.suggestions.value.isEmpty())
+
+        val prediction = AutocompletePrediction.builder("stale-id")
+            .setPrimaryText("Stale")
+            .build()
+        oldSuccess(listOf(prediction))
+
+        assertFalse(viewModel.isQueryingSuggestions.value)
+        assertTrue(viewModel.suggestions.value.isEmpty())
+    }
+
+    @Test
+    fun autocompleteApiExceptionShowsToastWhereasGenericExceptionDoesNot() {
+        ShadowToast.reset()
+        val gateway = FakePlacesGateway()
+        val client = geocoderClient(successResponse)
+        val viewModel = LocationPickViewModel(
+            null, application, GeocoderRequestBuilder(client, "key"),
+            LocationService(application), gateway
+        )
+
+        viewModel.onSearchTextChange("error_query", null)
+        shadowOf(Looper.getMainLooper()).idleFor(350, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val apiException = ApiException(Status(CommonStatusCodes.ERROR, "Not Found"))
+        gateway.onFailure!!(apiException)
+
+        assertFalse(viewModel.isQueryingSuggestions.value)
+        assertTrue(viewModel.suggestions.value.isEmpty())
+        val toast = ShadowToast.getTextOfLatestToast()
+        assertTrue("Toast should contain error status code", toast.contains("Place not found: 13"))
+
+        ShadowToast.reset()
+        viewModel.onSearchTextChange("generic_error", null)
+        shadowOf(Looper.getMainLooper()).idleFor(350, java.util.concurrent.TimeUnit.MILLISECONDS)
+        gateway.onFailure!!(IOException("network error"))
+
+        assertFalse(viewModel.isQueryingSuggestions.value)
+        assertTrue(viewModel.suggestions.value.isEmpty())
+        assertNull("Non-ApiException should not show toast", ShadowToast.getLatestToast())
     }
 
     @Test
@@ -181,6 +294,7 @@ class LocationPickViewModelTest {
 
     private class FakePlacesGateway : PlacesAutocompleteGateway {
         var requests = 0
+        var lastRequest: FindAutocompletePredictionsRequest? = null
         var onSuccess: ((List<AutocompletePrediction>) -> Unit)? = null
         var onFailure: ((Exception) -> Unit)? = null
         override fun find(
@@ -189,15 +303,19 @@ class LocationPickViewModelTest {
             onFailure: (Exception) -> Unit
         ) {
             requests++
+            this.lastRequest = request
             this.onSuccess = onSuccess
             this.onFailure = onFailure
         }
     }
 
-    private fun geocoderClient(body: String): HttpClient = HttpClient(MockEngine {
+    private fun geocoderClient(
+        body: String,
+        status: HttpStatusCode = HttpStatusCode.OK
+    ): HttpClient = HttpClient(MockEngine {
         respond(
             body,
-            HttpStatusCode.OK,
+            status,
             headersOf("Content-Type", ContentType.Application.Json.toString())
         )
     }).also { httpClients += it }

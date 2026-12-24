@@ -31,6 +31,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.preference.PreferenceManager
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.libraries.places.api.model.AutocompletePrediction
@@ -158,7 +159,7 @@ class LocationPickViewModel @AssistedInject constructor(
                     if (requestVersion == suggestionsRequestVersion) {
                         _isQueryingSuggestions.update { false }
                         _suggestions.update { emptyList() }
-                        if (error is com.google.android.gms.common.api.ApiException) {
+                        if (error is ApiException) {
                             Toast.makeText(
                                 application.applicationContext,
                                 "Place not found: ${error.statusCode}",
