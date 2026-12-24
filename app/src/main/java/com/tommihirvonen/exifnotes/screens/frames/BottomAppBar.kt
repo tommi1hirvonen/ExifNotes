@@ -68,10 +68,6 @@ fun FramesBottomAppBar(
     var exportOptions by remember { mutableStateOf(emptyList<RollExportOption>()) }
     var showExportLineSeparatorDialog by remember { mutableStateOf(false) }
     var showShareLineSeparatorDialog by remember { mutableStateOf(false) }
-    val jsonZipText = stringResource(R.string.JsonAndPhotosZip)
-    val exportOptionText = { option: RollExportOption ->
-        if (option == RollExportOption.JSON_ZIP) jsonZipText else option.toString()
-    }
     BottomAppBar(
         actions = {
             IconButton(onClick = { sortMenuExpanded = !sortMenuExpanded }) {
@@ -206,7 +202,7 @@ fun FramesBottomAppBar(
         MultiChoiceDialog(
             title = title,
             initialItems = items,
-            itemText = exportOptionText,
+            itemText = { it.toString() },
             sortItemsBy = { it.ordinal },
             onDismiss = { showExportDialog = false },
             onConfirm = { options ->
@@ -247,7 +243,7 @@ fun FramesBottomAppBar(
         MultiChoiceDialog(
             title = title,
             initialItems = items,
-            itemText = exportOptionText,
+            itemText = { it.toString() },
             sortItemsBy = { it.ordinal },
             onDismiss = { showShareDialog = false },
             onConfirm = { options ->

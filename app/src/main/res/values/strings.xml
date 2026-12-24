@@ -270,7 +270,6 @@
     </string>
     <string name="ImportingComplementaryPicturesPleaseWait">Importing complementary pictures, please wait.\n\nDepending on the size of the .zip file, this can take several minutes.</string>
     <string name="Information">Information</string>
-    <string name="JsonAndPhotosZip">JSON + photos (zip)</string>
     <string name="Labels">Labels</string>
     <string name="LabelsAdded">Label(s) added</string>
     <string name="LabelsRemoved">Label(s) removed</string>

@@ -25,7 +25,7 @@ enum class RollExportOption {
         CSV -> "csv"
         EXIFTOOL -> "ExifTool"
         JSON -> "JSON"
-        JSON_ZIP -> "JSON (zip)"
+        JSON_ZIP -> "JSON + photos (zip)"
     }
 
     fun toRollExportOptionData(): RollExportOptionData? = when (this) {
