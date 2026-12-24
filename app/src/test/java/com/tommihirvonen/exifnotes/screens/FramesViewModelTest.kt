@@ -21,6 +21,7 @@ import com.tommihirvonen.exifnotes.di.export.JsonBuilder
 import com.tommihirvonen.exifnotes.di.export.RollExportBuilder
 import com.tommihirvonen.exifnotes.di.export.RollExportHelper
 import com.tommihirvonen.exifnotes.di.export.RollShareIntentBuilder
+import com.tommihirvonen.exifnotes.di.export.RollZipWriter
 import com.tommihirvonen.exifnotes.di.location.LocationService
 import com.tommihirvonen.exifnotes.di.location.TimeZoneService
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesDirectoryProvider
@@ -132,11 +133,23 @@ class FramesViewModelTest {
             ExifToolCommandsBuilder(application),
             JsonBuilder(application)
         )
-        val shareBuilder = RollShareIntentBuilder(application, exportBuilder)
-        val exportHelper = RollExportHelper(application, exportBuilder)
+        val picturesDirectoryProvider = ComplementaryPicturesDirectoryProvider(application)
+        val shareBuilder = RollShareIntentBuilder(
+            application,
+            exportBuilder,
+            fixture.frameRepository,
+            RollZipWriter(),
+            picturesDirectoryProvider
+        )
+        val exportHelper = RollExportHelper(
+            application,
+            exportBuilder,
+            RollZipWriter(),
+            picturesDirectoryProvider
+        )
         val pictureManager = ComplementaryPicturesManager(
             application,
-            ComplementaryPicturesDirectoryProvider(application),
+            picturesDirectoryProvider,
             fixture.frameRepository
         )
         return FramesViewModel(

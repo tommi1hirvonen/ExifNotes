@@ -18,4 +18,11 @@
 
 package com.tommihirvonen.exifnotes.di.export
 
-data class RollExport(val option: RollExportOptionData, val fileName: String, val content: String)
+import com.tommihirvonen.exifnotes.core.entities.Frame
+
+data class RollExport(
+    val option: RollExportOptionData,
+    val fileName: String,
+    val content: String,
+    val frames: List<Frame>
+)
