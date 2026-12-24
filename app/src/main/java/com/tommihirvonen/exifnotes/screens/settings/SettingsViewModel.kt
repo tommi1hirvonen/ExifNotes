@@ -228,25 +228,29 @@ class SettingsViewModel @Inject constructor(
             }
 
             val outputFile = documentGateway.cacheCopy(sourceUri)
-            val filePath = outputFile.absolutePath
-            val extension = outputFile.extension
+            try {
+                val filePath = outputFile.absolutePath
+                val extension = outputFile.extension
 
-            //If the length of filePath is 0, then the user canceled the import.
-            if (filePath.isNotEmpty() && extension == "db") {
-                val importSuccess: Boolean = try {
-                    database.importDatabase(filePath)
-                } catch (_: IOException) {
-                    val message = context.resources.getString(R.string.ErrorImportingDatabaseFrom) +
-                            filePath
-                    onError(message)
-                    return
+                //If the length of filePath is 0, then the user canceled the import.
+                if (filePath.isNotEmpty() && extension == "db") {
+                    val importSuccess: Boolean = try {
+                        database.importDatabase(filePath)
+                    } catch (_: IOException) {
+                        val message = context.resources.getString(R.string.ErrorImportingDatabaseFrom) +
+                                filePath
+                        onError(message)
+                        return
+                    }
+                    if (importSuccess) {
+                        val message = context.resources.getString(R.string.DatabaseImported)
+                        onSuccess(message)
+                    } else {
+                        onError("Import failed")
+                    }
                 }
-                if (importSuccess) {
-                    val message = context.resources.getString(R.string.DatabaseImported)
-                    onSuccess(message)
-                } else {
-                    onError("Import failed")
-                }
+            } finally {
+                outputFile.delete()
             }
         } catch (e: IOException) {
             e.printStackTrace()

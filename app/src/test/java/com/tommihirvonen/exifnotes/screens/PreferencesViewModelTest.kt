@@ -17,6 +17,8 @@ import com.tommihirvonen.exifnotes.screens.location.LocationPickViewModel
 import com.tommihirvonen.exifnotes.screens.settings.SettingsViewModel
 import com.tommihirvonen.exifnotes.screens.settings.SettingsWorkScheduler
 import com.tommihirvonen.exifnotes.screens.settings.SettingsDocumentGateway
+import com.tommihirvonen.exifnotes.core.entities.Roll
+import com.tommihirvonen.exifnotes.core.entities.RollFilterMode
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesExportWorker
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesImportWorker
 import androidx.work.OneTimeWorkRequest
@@ -29,12 +31,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.LocalDateTime
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -149,9 +154,18 @@ class PreferencesViewModelTest {
 
     @Test
     fun databaseImportCopiesDatabaseAndReportsSuccess() {
-        fixture.database.writableDatabase
+        fixture.rollRepository.addRoll(Roll(name = "Active Roll", date = LocalDateTime.now()))
         val sourceCopy = File.createTempFile("app-import-test", ".db", application.cacheDir)
         fixture.database.getDatabaseFile().copyTo(sourceCopy, overwrite = true)
+        SQLiteDatabase.openDatabase(sourceCopy.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { sourceDb ->
+            sourceDb.delete("rolls", null, null)
+            val values = ContentValues().apply {
+                put("rollname", "Imported Roll")
+                put("roll_date", "2026-12-24 12:00:00")
+            }
+            sourceDb.insert("rolls", null, values)
+        }
+
         val documents = RecordingDocuments().apply { cachedFile = sourceCopy }
         val viewModel = settingsViewModel(RecordingScheduler(), documents)
         var successMessage: String? = null
@@ -161,7 +175,27 @@ class PreferencesViewModelTest {
 
         assertEquals(application.getString(com.tommihirvonen.exifnotes.R.string.DatabaseImported), successMessage)
         assertEquals(null, error)
-        sourceCopy.delete()
+        assertFalse("Temporary cache file must be deleted", sourceCopy.exists())
+        assertEquals(listOf("Imported Roll"), fixture.rollRepository.getRolls(RollFilterMode.All).map { it.name })
+    }
+
+    @Test
+    fun databaseImportFailureRestoresOriginalDataAndCleansUpTempFile() {
+        fixture.rollRepository.addRoll(Roll(name = "Preserved Roll", date = LocalDateTime.now()))
+        val corruptCopy = File.createTempFile("app-corrupt-test", ".db", application.cacheDir).apply {
+            writeBytes("not a database file".toByteArray())
+        }
+        val documents = RecordingDocuments().apply { cachedFile = corruptCopy }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var successMessage: String? = null
+        var error: String? = null
+
+        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), { successMessage = it }, { error = it })
+
+        assertEquals(null, successMessage)
+        assertEquals("Import failed", error)
+        assertFalse("Temporary cache file must be deleted even on failure", corruptCopy.exists())
+        assertEquals(listOf("Preserved Roll"), fixture.rollRepository.getRolls(RollFilterMode.All).map { it.name })
     }
 
     @Test

@@ -247,9 +247,10 @@ class Database : SQLiteOpenHelper {
 
             // Access the copied database so SQLiteHelper will cache it and mark it as created.
             val success = booleanArrayOf(true)
-            try {
-                SQLiteDatabase.openDatabase(getDatabaseFile().absolutePath, null,
-                        SQLiteDatabase.OPEN_READWRITE
+            val testDb = try {
+                SQLiteDatabase.openDatabase(
+                    getDatabaseFile().absolutePath, null,
+                    SQLiteDatabase.OPEN_READWRITE
                 ) {
                     // If the database was corrupt, try to replace with the old backup.
                     try {
@@ -260,11 +261,24 @@ class Database : SQLiteOpenHelper {
                     success[0] = false
                 }
             } catch (_: SQLiteException) {
-                Toast.makeText(context, context.resources.getString(R.string.CouldNotReadDatabase),
-                        Toast.LENGTH_LONG).show()
+                try {
+                    oldDbBackup.copyTo(oldDb, overwrite = true)
+                } catch (e: IOException) {
+                    e.printStackTrace()
+                }
+                Toast.makeText(
+                    context, context.resources.getString(R.string.CouldNotReadDatabase),
+                    Toast.LENGTH_LONG
+                ).show()
                 return false
             }
+            testDb?.close()
             if (!success[0]) {
+                try {
+                    oldDbBackup.copyTo(oldDb, overwrite = true)
+                } catch (e: IOException) {
+                    e.printStackTrace()
+                }
                 // If the new database file was corrupt, let the user know.
                 Toast.makeText(context, context.resources.getString(R.string.CouldNotReadDatabase),
                         Toast.LENGTH_LONG).show()
