@@ -105,10 +105,12 @@ tasks.withType(Test::class).configureEach {
 }
 
 dependencies {
+    val composeBom = platform(libs.androidx.compose.bom)
+    @Suppress("AvoidDuplicateDependencies")
+    implementation(composeBom)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle)
     implementation(libs.androidx.activity.compose)
-    implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
@@ -138,7 +140,8 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.compose.test.junit)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
+    @Suppress("AvoidDuplicateDependencies")
+    androidTestImplementation(composeBom)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.test.manifest)
     coreLibraryDesugaring(libs.android.tools.desugar)
