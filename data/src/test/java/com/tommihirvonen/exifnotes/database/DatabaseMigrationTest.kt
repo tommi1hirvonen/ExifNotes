@@ -193,6 +193,45 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun upgrade_directly_from_25_to_27_preserves_rows_and_applies_all_migrations() {
+        createVersion25StartingDatabase()
+
+        val sqlite = upgradedDatabase()
+        assertEquals(27, sqlite.version)
+        assertTrue(ExifNotesIntegrityCheck(sqlite).runCheck())
+
+        assertColumnExists(sqlite, TABLE_FILTERS, KEY_FILTER_TYPE)
+        assertColumnExists(sqlite, TABLE_FILTERS, KEY_FILTER_FACTOR)
+        sqlite.rawQuery("select $KEY_FILTER_MAKE, $KEY_FILTER_MODEL, $KEY_FILTER_TYPE, $KEY_FILTER_FACTOR from $TABLE_FILTERS where $KEY_FILTER_ID=7", null).use {
+            assertTrue(it.moveToFirst())
+            assertEquals("Hoya", it.getString(0))
+            assertEquals("ND", it.getString(1))
+            assertEquals(0, it.getInt(2))
+            assertEquals("1.0", it.getString(3))
+        }
+
+        assertColumnExists(sqlite, TABLE_FRAMES, KEY_TIME_ZONE_ID)
+        assertColumnExists(sqlite, TABLE_FRAMES, KEY_UTC_OFFSET_SECONDS)
+        sqlite.rawQuery("select $KEY_ROLL_ID, $KEY_COUNT, $KEY_FRAME_ID, $KEY_DATE, $KEY_TIME_ZONE_ID, $KEY_UTC_OFFSET_SECONDS from $TABLE_FRAMES where $KEY_FRAME_ID=9", null).use {
+            assertTrue(it.moveToFirst())
+            assertEquals(3L, it.getLong(0))
+            assertEquals(1, it.getInt(1))
+            assertEquals(9L, it.getLong(2))
+            assertEquals("2024-06-01T10:20:30", it.getString(3))
+            assertTrue(it.isNull(4))
+            assertTrue(it.isNull(5))
+        }
+    }
+
+    @Test
+    fun unsupported_database_version_throws_descriptive_error() {
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            Database(context, 24)
+        }
+        assertEquals("Historical database creation is supported from version 25 to 27", error.message)
+    }
+
+    @Test
     fun filter_repository_round_trips_type_and_factor() {
         val helper = Database(context)
         database = helper

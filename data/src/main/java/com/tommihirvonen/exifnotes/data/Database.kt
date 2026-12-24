@@ -56,7 +56,7 @@ class Database : SQLiteOpenHelper {
     internal constructor(context: Context, databaseVersion: Int)
             : super(context, DATABASE_NAME, null, databaseVersion) {
         require(databaseVersion in BASE_SCHEMA_VERSION..DATABASE_VERSION) {
-            "Historical database creation is supported from version 25 onward"
+            "Historical database creation is supported from version $BASE_SCHEMA_VERSION to $DATABASE_VERSION"
         }
         this.context = context
         this.databaseVersion = databaseVersion
