@@ -28,6 +28,7 @@ import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesManager
 import com.tommihirvonen.exifnotes.screens.frames.FramesViewModel
 import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
 import com.tommihirvonen.exifnotes.testutil.ViewModelTestScopes
+import com.tommihirvonen.exifnotes.testutil.awaitCondition
 import com.tommihirvonen.exifnotes.util.LoadState
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -78,8 +79,8 @@ class FramesViewModelTest {
                 application, fixture.rollRepository, fixture.labelRepository, eventBus
             )
         )
-        await { loadedFrames(viewModel).size == 2 }
-        await {
+        awaitCondition { loadedFrames(viewModel).size == 2 }
+        awaitCondition {
             (mainViewModel.rolls.value as? LoadState.Success)?.data?.singleOrNull()?.frameCount == 2
         }
 
@@ -89,7 +90,7 @@ class FramesViewModelTest {
         assertEquals(listOf(4, 2, 1), loadedFrames(viewModel).map(Frame::count))
         assertEquals(4, viewModel.selectedFrames.value.single().count)
         assertEquals(listOf(1, 2, 4), fixture.frameRepository.getFrames(roll).map(Frame::count))
-        await {
+        awaitCondition {
             (mainViewModel.rolls.value as? LoadState.Success)?.data?.singleOrNull()?.frameCount == 3
         }
         assertEquals(first.id, loadedFrames(viewModel).single { it.count == 1 }.id)
@@ -100,7 +101,7 @@ class FramesViewModelTest {
         assertEquals(listOf(4, 1), loadedFrames(viewModel).map(Frame::count))
         assertEquals(listOf(last.id), viewModel.selectedFrames.value.map(Frame::id))
         assertEquals(2, fixture.frameRepository.getFrames(roll).size)
-        await {
+        awaitCondition {
             (mainViewModel.rolls.value as? LoadState.Success)?.data?.singleOrNull()?.frameCount == 2
         }
     }
@@ -111,7 +112,7 @@ class FramesViewModelTest {
         val early = fixture.frameRepository.addFrame(Frame(rollId = roll.id, count = 2, date = date))
         val late = fixture.frameRepository.addFrame(Frame(rollId = roll.id, count = 1, date = date.plusDays(1)))
         val viewModel = viewModelScopes.track(createViewModel(roll.id, EventBus()))
-        await { loadedFrames(viewModel).size == 2 }
+        awaitCondition { loadedFrames(viewModel).size == 2 }
 
         viewModel.setSortMode(FrameSortMode.Date)
         assertEquals(listOf(late.id, early.id), loadedFrames(viewModel).map(Frame::id))
@@ -157,16 +158,6 @@ class FramesViewModelTest {
 
     private fun loadedFrames(viewModel: FramesViewModel): List<Frame> =
         (viewModel.frames.value as? LoadState.Success)?.data.orEmpty()
-
-    private fun await(timeoutMillis: Long = 3_000, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (!condition() && System.currentTimeMillis() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("View-model state did not settle before timeout", condition())
-    }
 
     private companion object {
         val date = LocalDateTime.of(2024, 6, 7, 8, 9)

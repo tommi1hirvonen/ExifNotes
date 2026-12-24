@@ -21,12 +21,20 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class TimeZoneServiceTest {
+    private val httpClients = mutableListOf<HttpClient>()
+
+    @After
+    fun tearDown() {
+        httpClients.forEach { it.close() }
+        httpClients.clear()
+    }
     @Test
     fun blankApiKey_returnsNullWithoutRequest() = runBlocking {
         var requests = 0
@@ -35,7 +43,6 @@ class TimeZoneServiceTest {
 
         assertNull(service.getTimeZone(validLocation, date))
         assertEquals(0, requests)
-        client.close()
     }
 
     @Test
@@ -46,13 +53,12 @@ class TimeZoneServiceTest {
 
         assertNull(service.getTimeZone(LatLng(Double.NaN, 24.9384), date))
         assertEquals(0, requests)
-        client.close()
     }
 
     @Test
     fun successfulResponse_returnsZoneAndSendsExpectedParameters() = runBlocking {
         var requestUrl: io.ktor.http.Url? = null
-        val client = HttpClient(MockEngine { request ->
+        val client = createClient(MockEngine { request ->
             requestUrl = request.url
             respondOk(okResponse)
         })
@@ -64,7 +70,6 @@ class TimeZoneServiceTest {
         assertEquals("60.1699,24.9384", url.parameters["location"])
         assertEquals(date.toEpochSecond(ZoneOffset.UTC).toString(), url.parameters["timestamp"])
         assertEquals("sample-key", url.parameters["key"])
-        client.close()
     }
 
     @Test
@@ -73,7 +78,6 @@ class TimeZoneServiceTest {
         val service = TimeZoneService(client, "test-key")
 
         assertNull(service.getTimeZone(validLocation, date))
-        client.close()
     }
 
     @Test
@@ -82,7 +86,6 @@ class TimeZoneServiceTest {
         val service = TimeZoneService(client, "test-key")
 
         assertNull(service.getTimeZone(validLocation, date))
-        client.close()
     }
 
     @Test
@@ -99,20 +102,22 @@ class TimeZoneServiceTest {
 
     @Test
     fun cancellation_isPropagated() {
-        val client = HttpClient(MockEngine { throw CancellationException("request cancelled") })
+        val client = createClient(MockEngine { throw CancellationException("request cancelled") })
         val service = TimeZoneService(client, "test-key")
 
         assertThrows(CancellationException::class.java) {
             runBlocking { service.getTimeZone(validLocation, date) }
         }
-        client.close()
     }
+
+    private fun createClient(engine: io.ktor.client.engine.HttpClientEngine): HttpClient =
+        HttpClient(engine).also { httpClients += it }
 
     private fun mockClient(
         body: String,
         status: HttpStatusCode = HttpStatusCode.OK,
         onRequest: () -> Unit = {}
-    ) = HttpClient(MockEngine {
+    ): HttpClient = createClient(MockEngine {
         onRequest()
         respond(
             content = body,

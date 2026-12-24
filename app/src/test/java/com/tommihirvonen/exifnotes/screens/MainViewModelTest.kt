@@ -20,6 +20,7 @@ import com.tommihirvonen.exifnotes.di.EventBus
 import com.tommihirvonen.exifnotes.screens.main.MainViewModel
 import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
 import com.tommihirvonen.exifnotes.testutil.ViewModelTestScopes
+import com.tommihirvonen.exifnotes.testutil.awaitCondition
 import com.tommihirvonen.exifnotes.util.LoadState
 import java.time.LocalDateTime
 import kotlinx.coroutines.runBlocking
@@ -67,8 +68,8 @@ class MainViewModelTest {
         val viewModel = viewModelScopes.track(MainViewModel(application, fixture.rollRepository,
             fixture.labelRepository, EventBus()))
 
-        await { viewModel.rolls.value is LoadState.Success }
-        await {
+        awaitCondition { viewModel.rolls.value is LoadState.Success }
+        awaitCondition {
             viewModel.rollCounts.value.active == 2 &&
                 viewModel.rollCounts.value.archived == 1 &&
                 viewModel.rollCounts.value.favorites == 1
@@ -86,11 +87,11 @@ class MainViewModelTest {
         assertTrue(viewModel.selectedRolls.value.isEmpty())
 
         viewModel.setRollFilterMode(RollFilterMode.Archived)
-        await { successRolls(viewModel).singleOrNull()?.id == archived.id }
+        awaitCondition { successRolls(viewModel).singleOrNull()?.id == archived.id }
         assertEquals(application.getString(com.tommihirvonen.exifnotes.R.string.ArchivedRolls),
             viewModel.toolbarSubtitle.value)
         viewModel.setRollFilterMode(RollFilterMode.Favorites)
-        await { successRolls(viewModel).singleOrNull()?.id == favorite.id }
+        awaitCondition { successRolls(viewModel).singleOrNull()?.id == favorite.id }
 
         viewModel.setRollSortMode(RollSortMode.Name)
         assertEquals(RollSortMode.Name, viewModel.rollSortMode.value)
@@ -104,7 +105,7 @@ class MainViewModelTest {
         val viewModel = viewModelScopes.track(
             MainViewModel(application, fixture.rollRepository, fixture.labelRepository, eventBus)
         )
-        await { viewModel.rolls.value is LoadState.Success }
+        awaitCondition { viewModel.rolls.value is LoadState.Success }
 
         viewModel.submitRoll(Roll(name = "New", date = date(2024, 5, 1)))
         val added = successRolls(viewModel).single { it.name == "New" }
@@ -115,7 +116,7 @@ class MainViewModelTest {
 
         val frame = fixture.frameRepository.addFrame(Frame(rollId = roll.id, count = 1, date = date(2024, 4, 1)))
         eventBus.sendFrameCountRefreshEvent(roll.id)
-        await { successRolls(viewModel).firstOrNull { it.id == roll.id }?.frameCount == 1 }
+        awaitCondition { successRolls(viewModel).firstOrNull { it.id == roll.id }?.frameCount == 1 }
         assertEquals(frame.rollId, successRolls(viewModel).single { it.id == roll.id }.id)
 
         val zebra = fixture.labelRepository.addLabel(Label(name = "Zebra"))
@@ -133,16 +134,6 @@ class MainViewModelTest {
 
     private fun successRolls(viewModel: MainViewModel): List<Roll> =
         (viewModel.rolls.value as? LoadState.Success)?.data.orEmpty()
-
-    private fun await(timeoutMillis: Long = 3_000, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (!condition() && System.currentTimeMillis() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("View-model state did not settle before timeout", condition())
-    }
 
     private fun date(year: Int, month: Int, day: Int) = LocalDateTime.of(year, month, day, 9, 0)
 }

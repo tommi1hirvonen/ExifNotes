@@ -22,6 +22,7 @@ import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesManager
 import com.tommihirvonen.exifnotes.screens.frameedit.FrameViewModel
 import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
 import com.tommihirvonen.exifnotes.testutil.ViewModelTestScopes
+import com.tommihirvonen.exifnotes.testutil.awaitCondition
 import java.time.LocalDateTime
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -45,6 +46,7 @@ import org.robolectric.annotation.Config
 class FrameViewModelTest {
     private val application = RuntimeEnvironment.getApplication()
     private val viewModelScopes = ViewModelTestScopes()
+    private val httpClients = mutableListOf<HttpClient>()
     private lateinit var fixture: AppDatabaseFixture
 
     @Before
@@ -55,6 +57,8 @@ class FrameViewModelTest {
 
     @After
     fun tearDown() {
+        httpClients.forEach { it.close() }
+        httpClients.clear()
         viewModelScopes.cancelAll()
         fixture.close()
         application.databaseList().forEach(application::deleteDatabase)
@@ -66,25 +70,24 @@ class FrameViewModelTest {
         val savedFrame = fixture.frameRepository.addFrame(
             Frame(rollId = roll.id, count = 4, date = date, timeZoneId = "UTC", utcOffsetSeconds = 0)
         )
-        val client = HttpClient(MockEngine {
+        val client = mockClient {
             respond(
                 """{"status":"OK","timeZoneId":"Europe/Helsinki","rawOffset":7200}""",
                 HttpStatusCode.OK,
                 headersOf("Content-Type", ContentType.Application.Json.toString())
             )
-        })
+        }
         val viewModel = viewModelScopes.track(
             frameViewModel(roll.id, savedFrame.id, TimeZoneService(client, "key"), client)
         )
 
         viewModel.setLocation(LatLng(60.1699, 24.9384), "Helsinki")
-        await { !viewModel.isResolvingTimeZone.value && viewModel.frame.value.timeZoneId == "Europe/Helsinki" }
+        awaitCondition { !viewModel.isResolvingTimeZone.value && viewModel.frame.value.timeZoneId == "Europe/Helsinki" }
 
         assertEquals(date, viewModel.frame.value.date)
         assertEquals(10_800, viewModel.frame.value.utcOffsetSeconds)
         assertEquals("Helsinki", viewModel.frame.value.formattedAddress)
         assertEquals("Europe/Helsinki", viewModel.frameForSave().timeZoneId)
-        client.close()
     }
 
     @Test
@@ -93,15 +96,15 @@ class FrameViewModelTest {
         val savedFrame = fixture.frameRepository.addFrame(
             Frame(rollId = roll.id, count = 1, date = date, timeZoneId = "UTC", utcOffsetSeconds = 0)
         )
-        val client = HttpClient(MockEngine {
+        val client = mockClient {
             respond("{}", HttpStatusCode.OK, headersOf("Content-Type", ContentType.Application.Json.toString()))
-        })
+        }
         val viewModel = viewModelScopes.track(
             frameViewModel(roll.id, savedFrame.id, TimeZoneService(client, "key"), client)
         )
 
         viewModel.setLocation(LatLng(60.1699, 24.9384), "Helsinki")
-        await {
+        awaitCondition {
             !viewModel.isResolvingTimeZone.value &&
                 viewModel.snackbarMessage.value.message ==
                 application.getString(com.tommihirvonen.exifnotes.R.string.TimeZoneLookupFailed)
@@ -110,7 +113,6 @@ class FrameViewModelTest {
         assertEquals("UTC", viewModel.frame.value.timeZoneId)
         assertEquals(0, viewModel.frame.value.utcOffsetSeconds)
         assertTrue(viewModel.validate())
-        client.close()
     }
 
     @Test
@@ -119,7 +121,7 @@ class FrameViewModelTest {
         val savedFrame = fixture.frameRepository.addFrame(
             Frame(rollId = roll.id, count = 1, date = date, noOfExposures = 2, exposureComp = "1/3")
         )
-        val client = HttpClient(MockEngine { error("No request expected") })
+        val client = mockClient { error("No request expected") }
         val viewModel = viewModelScopes.track(
             frameViewModel(roll.id, savedFrame.id, TimeZoneService(client, ""), client)
         )
@@ -133,7 +135,6 @@ class FrameViewModelTest {
         viewModel.setAperture("2.8")
         assertEquals("2.8", viewModel.frame.value.aperture)
         assertTrue(viewModel.validate())
-        client.close()
     }
 
     private fun frameViewModel(
@@ -165,15 +166,9 @@ class FrameViewModelTest {
         )
     )
 
-    private fun await(timeoutMillis: Long = 3_000, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (!condition() && System.currentTimeMillis() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("View-model state did not settle before timeout", condition())
-    }
+    private fun mockClient(
+        handler: suspend io.ktor.client.engine.mock.MockRequestHandleScope.(io.ktor.client.request.HttpRequestData) -> io.ktor.client.request.HttpResponseData
+    ): HttpClient = HttpClient(MockEngine(handler)).also { httpClients += it }
 
     private companion object {
         val date = LocalDateTime.of(2024, 6, 7, 8, 9)

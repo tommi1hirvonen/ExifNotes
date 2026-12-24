@@ -17,6 +17,7 @@ import com.tommihirvonen.exifnotes.core.entities.Roll
 import com.tommihirvonen.exifnotes.screens.rollsmap.RollsMapViewModel
 import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
 import com.tommihirvonen.exifnotes.testutil.ViewModelTestScopes
+import com.tommihirvonen.exifnotes.testutil.awaitCondition
 import java.time.LocalDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -56,7 +57,7 @@ class RollsMapViewModelTest {
         val viewModel = viewModelScopes.track(
             RollsMapViewModel(application, listOf(first, second), fixture.frameRepository)
         )
-        await { viewModel.allRolls.value.size == 2 }
+        awaitCondition { viewModel.allRolls.value.size == 2 }
 
         viewModel.setSelectedRolls(listOf(first, second))
         assertEquals(listOf("Alpha", "Beta"), viewModel.selectedRolls.value.map { it.first.name })
@@ -69,16 +70,6 @@ class RollsMapViewModelTest {
             viewModel.allRolls.value.single { it.id == first.id }.frames)
         assertEquals(1, viewModel.selectedRolls.value.single { it.first.id == first.id }.first.frames.size)
         assertTrue(fixture.frameRepository.getFrames(first).isNotEmpty())
-    }
-
-    private fun await(timeoutMillis: Long = 3_000, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (!condition() && System.currentTimeMillis() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("View-model state did not settle before timeout", condition())
     }
 
     private companion object {

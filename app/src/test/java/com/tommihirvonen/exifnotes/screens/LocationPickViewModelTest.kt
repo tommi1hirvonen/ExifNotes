@@ -45,6 +45,8 @@ import java.io.IOException
 @Config(sdk = [35])
 class LocationPickViewModelTest {
     private val application = RuntimeEnvironment.getApplication()
+    private val httpClients = mutableListOf<HttpClient>()
+
     @Before
     fun setUp() {
         androidx.preference.PreferenceManager.getDefaultSharedPreferences(application)
@@ -53,6 +55,8 @@ class LocationPickViewModelTest {
 
     @After
     fun tearDown() {
+        httpClients.forEach { it.close() }
+        httpClients.clear()
         androidx.preference.PreferenceManager.getDefaultSharedPreferences(application)
             .edit().clear().commit()
     }
@@ -74,7 +78,6 @@ class LocationPickViewModelTest {
         assertEquals("Helsinki, Finland", viewModel.address.value)
         assertNull(viewModel.errorText.value)
         assertFalse(viewModel.isLoadingAddress.value)
-        client.close()
     }
 
     @Test
@@ -95,7 +98,6 @@ class LocationPickViewModelTest {
         assertEquals(application.getString(com.tommihirvonen.exifnotes.R.string.AddressNotFound),
             viewModel.errorText.value)
         assertFalse(viewModel.isLoadingAddress.value)
-        client.close()
     }
 
     @Test
@@ -118,7 +120,6 @@ class LocationPickViewModelTest {
         assertFalse(viewModel.searchExpanded.value)
         assertEquals("", viewModel.searchText.value)
         assertTrue(viewModel.suggestions.value.isEmpty())
-        client.close()
     }
 
     @Test
@@ -140,7 +141,6 @@ class LocationPickViewModelTest {
         gateway.onSuccess!!(emptyList())
         assertTrue(viewModel.suggestions.value.isEmpty())
         assertFalse(viewModel.isQueryingSuggestions.value)
-        client.close()
     }
 
     @Test
@@ -160,7 +160,6 @@ class LocationPickViewModelTest {
 
         assertTrue(viewModel.isQueryingSuggestions.value)
         assertEquals("second", viewModel.searchText.value)
-        client.close()
     }
 
     @Test
@@ -178,7 +177,6 @@ class LocationPickViewModelTest {
 
         assertFalse(viewModel.isQueryingSuggestions.value)
         assertTrue(viewModel.suggestions.value.isEmpty())
-        client.close()
     }
 
     private class FakePlacesGateway : PlacesAutocompleteGateway {
@@ -196,13 +194,13 @@ class LocationPickViewModelTest {
         }
     }
 
-    private fun geocoderClient(body: String) = HttpClient(MockEngine {
+    private fun geocoderClient(body: String): HttpClient = HttpClient(MockEngine {
         respond(
             body,
             HttpStatusCode.OK,
             headersOf("Content-Type", ContentType.Application.Json.toString())
         )
-    })
+    }).also { httpClients += it }
 
     private companion object {
         const val successResponse = """{"results":[{"formatted_address":"Helsinki, Finland","geometry":{"location":{"lat":60.1699,"lng":24.9384}}}]}"""

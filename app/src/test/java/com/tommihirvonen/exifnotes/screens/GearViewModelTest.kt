@@ -24,6 +24,7 @@ import com.tommihirvonen.exifnotes.screens.gear.filmstocks.FilmStockFilterSet
 import com.tommihirvonen.exifnotes.screens.gear.filmstocks.FilmStocksViewModel
 import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
 import com.tommihirvonen.exifnotes.testutil.ViewModelTestScopes
+import com.tommihirvonen.exifnotes.testutil.awaitCondition
 import com.tommihirvonen.exifnotes.util.LoadState
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -70,7 +71,7 @@ class GearViewModelTest {
             fixture.lensFilterRepository
         ))
 
-        await { viewModel.cameras.value is LoadState.Success && viewModel.lenses.value.size == 1 }
+        awaitCondition { viewModel.cameras.value is LoadState.Success && viewModel.lenses.value.size == 1 }
         assertEquals(listOf(camera.id), successCameras(viewModel).map(Camera::id))
         assertEquals(listOf(lens.id), viewModel.lenses.value.map(Lens::id))
         assertEquals(listOf(filter.id), viewModel.filters.value.map(Filter::id))
@@ -118,7 +119,7 @@ class GearViewModelTest {
         )
         val viewModel = viewModelScopes.track(FilmStocksViewModel(fixture.filmStockRepository))
 
-        await { viewModel.filmStocks.value.any { it.id == brandB100.id } }
+        awaitCondition { viewModel.filmStocks.value.any { it.id == brandB100.id } }
         viewModel.filterSet = FilmStockFilterSet(
             filterMode = FilmStockFilterMode.UserAdded,
             manufacturers = listOf("Brand-B"),
@@ -138,14 +139,4 @@ class GearViewModelTest {
 
     private fun successCameras(viewModel: GearViewModel): List<Camera> =
         (viewModel.cameras.value as? LoadState.Success)?.data.orEmpty()
-
-    private fun await(timeoutMillis: Long = 3_000, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (!condition() && System.currentTimeMillis() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("View-model state did not settle before timeout", condition())
-    }
 }

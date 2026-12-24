@@ -94,6 +94,7 @@ android {
 }
 
 tasks.withType(Test::class).configureEach {
+    // Required by Robolectric on modern JDKs (JDK 17+/Android Studio JBR) to access classloader internals.
     jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
     val propsFile = rootProject.file("googlemapsapi.properties")
     if (propsFile.exists()) {
