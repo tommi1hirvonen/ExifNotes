@@ -19,7 +19,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -96,8 +98,18 @@ class TimeZoneServiceTest {
                 val service = TimeZoneService(client, "test-key")
 
                 assertNull(service.getTimeZone(validLocation, date))
-                client.close()
             }
+    }
+
+    @Test
+    fun requestTimingOut_returnsNull() = runBlocking {
+        val client = createClient(MockEngine {
+            delay(500)
+            respondOk(okResponse)
+        })
+        val service = TimeZoneService(client, "test-key", timeout = 50.milliseconds)
+
+        assertNull(service.getTimeZone(validLocation, date))
     }
 
     @Test
