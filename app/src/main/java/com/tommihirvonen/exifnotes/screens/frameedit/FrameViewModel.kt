@@ -27,6 +27,7 @@ import android.os.Build
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.google.android.gms.maps.model.LatLng
 import com.tommihirvonen.exifnotes.R
@@ -72,6 +73,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
+import kotlin.reflect.KProperty
 
 internal data class FrameDateEstimate(
     val date: LocalDateTime,
@@ -174,6 +176,7 @@ class FrameViewModel @AssistedInject constructor(
     @Assisted("frameCount") frameCount: Int,
     @Assisted("estimateDate") estimateDate: Boolean,
     @Assisted("useCurrentDateTimeForAppend") private val useCurrentDateTimeForAppend: Boolean,
+    private val savedStateHandle: SavedStateHandle,
     private val application: Application,
     private val frameRepository: FrameRepository,
     rollRepository: RollRepository,
@@ -200,6 +203,33 @@ class FrameViewModel @AssistedInject constructor(
         ): FrameViewModel
     }
 
+    companion object {
+        private const val KEY_FRAME = "Frame"
+        private const val KEY_EXISTING_FRAME = "ExistingFrame"
+        private const val KEY_PLACEHOLDER_PICTURE_FILENAME = "PlaceholderPictureFilename"
+        private const val KEY_RESOLVING_TIME_ZONE = "ResolvingTimeZone"
+        private const val KEY_TIME_ZONE_RESOLVED = "TimeZoneResolved"
+        private const val KEY_DATE_ESTIMATE_NEEDS_REVIEW = "DateEstimateNeedsReview"
+        private const val KEY_SHIFTS_EXISTING_FRAMES = "ShiftsExistingFrames"
+        private const val KEY_DATE_CHANGED = "DateChanged"
+        private const val KEY_LENS_CHANGED = "LensChanged"
+        private const val KEY_SHUTTER_CHANGED = "ShutterChanged"
+        private const val KEY_APERTURE_CHANGED = "ApertureChanged"
+        private const val KEY_FILTERS_CHANGED = "FiltersChanged"
+        private const val KEY_FOCAL_LENGTH_CHANGED = "FocalLengthChanged"
+        private const val KEY_LIGHT_SOURCE_CHANGED = "LightSourceChanged"
+    }
+
+    /** A flag which is false by default and included in the saved state. */
+    private inner class SavedFlag(private val key: String) {
+        operator fun getValue(thisRef: Any?, property: KProperty<*>): Boolean =
+            savedStateHandle[key] ?: false
+
+        operator fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) {
+            savedStateHandle[key] = value
+        }
+    }
+
     val roll: Roll
     private val context: Context get() = application.applicationContext
     private val _frame: MutableStateFlow<Frame>
@@ -207,34 +237,41 @@ class FrameViewModel @AssistedInject constructor(
     private val _filters: MutableStateFlow<List<Filter>>
     private val _apertureValues: MutableStateFlow<List<String>>
     private val _isResolvingFormattedAddress = MutableStateFlow(false)
-    private val _isResolvingTimeZone = MutableStateFlow(false)
-    private val _dateEstimateNeedsReview = MutableStateFlow(false)
+    private val _isResolvingTimeZone: MutableStateFlow<Boolean>
+    private val _dateEstimateNeedsReview =
+        savedStateHandle.getMutableStateFlow(KEY_DATE_ESTIMATE_NEEDS_REVIEW, false)
     val dateEstimateNeedsReview = _dateEstimateNeedsReview.asStateFlow()
-    private val _shiftsExistingFrames = MutableStateFlow(false)
+    private val _shiftsExistingFrames =
+        savedStateHandle.getMutableStateFlow(KEY_SHIFTS_EXISTING_FRAMES, false)
     val shiftsExistingFrames = _shiftsExistingFrames.asStateFlow()
     private var timeZoneJob: Job? = null
-    private var timeZoneResolved = false
-    private var dateWasManuallyChanged = false
-    private var lensWasManuallyChanged = false
-    private var shutterWasManuallyChanged = false
-    private var apertureWasManuallyChanged = false
-    private var filtersWereManuallyChanged = false
-    private var focalLengthWasManuallyChanged = false
-    private var lightSourceWasManuallyChanged = false
-    private val existingFrame = frameRepository.getFrame(frameId)
+    private var timeZoneResolved by SavedFlag(KEY_TIME_ZONE_RESOLVED)
+    private var dateWasManuallyChanged by SavedFlag(KEY_DATE_CHANGED)
+    private var lensWasManuallyChanged by SavedFlag(KEY_LENS_CHANGED)
+    private var shutterWasManuallyChanged by SavedFlag(KEY_SHUTTER_CHANGED)
+    private var apertureWasManuallyChanged by SavedFlag(KEY_APERTURE_CHANGED)
+    private var filtersWereManuallyChanged by SavedFlag(KEY_FILTERS_CHANGED)
+    private var focalLengthWasManuallyChanged by SavedFlag(KEY_FOCAL_LENGTH_CHANGED)
+    private var lightSourceWasManuallyChanged by SavedFlag(KEY_LIGHT_SOURCE_CHANGED)
+    private val existingFrame: Frame? = savedStateHandle[KEY_EXISTING_FRAME]
+        ?: frameRepository.getFrame(frameId)?.also { savedStateHandle[KEY_EXISTING_FRAME] = it }
     private val rollFrames: List<Frame>
     private val _pictureBitmap = MutableStateFlow<Bitmap?>(null)
     private val _pictureRotation = MutableStateFlow(0f)
     private val _snackbarMessage = MutableStateFlow(SnackbarMessage())
 
-    private var placeholderPictureFilename: String? = null
+    private var placeholderPictureFilename: String?
+        get() = savedStateHandle[KEY_PLACEHOLDER_PICTURE_FILENAME]
+        set(value) { savedStateHandle[KEY_PLACEHOLDER_PICTURE_FILENAME] = value }
 
     init {
         val existingRoll = rollRepository.getRoll(rollId)
         roll = existingRoll ?: Roll()
         rollFrames = existingRoll?.let(frameRepository::getFrames).orEmpty()
 
-        val frame = if (existingFrame != null) {
+        // The edited frame is restored if the app process was killed, e.g. while taking a picture.
+        val restoredFrame: Frame? = savedStateHandle[KEY_FRAME]
+        val frame = restoredFrame ?: if (existingFrame != null) {
             existingFrame.pictureFilename?.let {
                 val exists = complementaryPicturesManager
                     .getPictureFile(it)
@@ -283,7 +320,9 @@ class FrameViewModel @AssistedInject constructor(
                 )
             }
         }
-        _frame = MutableStateFlow(frame)
+        // The current values of these flows are included in the saved state.
+        _frame = savedStateHandle.getMutableStateFlow(KEY_FRAME, frame)
+        _isResolvingTimeZone = savedStateHandle.getMutableStateFlow(KEY_RESOLVING_TIME_ZONE, false)
         val lens = roll.camera?.lens ?: frame.lens
         _lens = MutableStateFlow(lens)
         _filters = MutableStateFlow(getFilters(lens))
@@ -303,7 +342,9 @@ class FrameViewModel @AssistedInject constructor(
                 _isResolvingFormattedAddress.value = false
             }
         }
-        if (location != null && existingFrame == null) {
+        val timeZonePending = if (restoredFrame != null) _isResolvingTimeZone.value
+            else existingFrame == null
+        if (location != null && timeZonePending) {
             resolveTimeZone()
         }
         loadPictureBitmap()
@@ -691,8 +732,13 @@ class FrameViewModel @AssistedInject constructor(
         }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                _pictureRotation.value = getPictureRotation(pictureFile)
-                _pictureBitmap.value = BitmapFactory.decodeFile(pictureFile.absolutePath)
+                val rotation = getPictureRotation(pictureFile)
+                val bitmap = BitmapFactory.decodeFile(pictureFile.absolutePath)
+                // The picture may have been replaced while it was being loaded.
+                if (_frame.value.pictureFilename == filename) {
+                    _pictureRotation.value = rotation
+                    _pictureBitmap.value = bitmap
+                }
             }
         }
     }

@@ -11,6 +11,7 @@
 package com.tommihirvonen.exifnotes.screens
 
 import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
 import com.google.android.gms.maps.model.LatLng
 import com.tommihirvonen.exifnotes.core.entities.Frame
 import com.tommihirvonen.exifnotes.core.entities.LightSource
@@ -388,6 +389,7 @@ class FrameViewModelTest {
         frameCount = frameCount,
         estimateDate = estimateDate,
         useCurrentDateTimeForAppend = useCurrentDateTimeForAppend,
+        savedStateHandle = SavedStateHandle(),
         application = application,
         frameRepository = fixture.frameRepository,
         rollRepository = fixture.rollRepository,
