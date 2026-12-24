@@ -15,6 +15,9 @@ import com.google.maps.android.compose.MapType
 import com.tommihirvonen.exifnotes.core.entities.Frame
 import com.tommihirvonen.exifnotes.di.geocoder.GeocoderRequestBuilder
 import com.tommihirvonen.exifnotes.di.location.LocationService
+import com.tommihirvonen.exifnotes.di.location.PlacesAutocompleteGateway
+import com.google.android.libraries.places.api.model.AutocompletePrediction
+import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
 import com.tommihirvonen.exifnotes.screens.location.LocationPickViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -34,6 +37,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.Shadows.shadowOf
+import android.os.Looper
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -58,7 +64,8 @@ class LocationPickViewModelTest {
             null,
             application,
             GeocoderRequestBuilder(client, "key"),
-            LocationService(application)
+            LocationService(application),
+            FakePlacesGateway()
         )
 
         viewModel.setLocation(LatLng(60.1699, 24.9384))
@@ -77,7 +84,8 @@ class LocationPickViewModelTest {
             Frame(rollId = 1, formattedAddress = "Old address"),
             application,
             GeocoderRequestBuilder(client, "key"),
-            LocationService(application)
+            LocationService(application),
+            FakePlacesGateway()
         )
 
         viewModel.setLocation(LatLng(0.0, 0.0))
@@ -97,7 +105,8 @@ class LocationPickViewModelTest {
             null,
             application,
             GeocoderRequestBuilder(client, "key"),
-            LocationService(application)
+            LocationService(application),
+            FakePlacesGateway()
         )
 
         viewModel.setMapType(MapType.TERRAIN)
@@ -110,6 +119,81 @@ class LocationPickViewModelTest {
         assertEquals("", viewModel.searchText.value)
         assertTrue(viewModel.suggestions.value.isEmpty())
         client.close()
+    }
+
+    @Test
+    fun autocompleteQueryIsDebouncedAndPublishesGatewayResponse() {
+        val gateway = FakePlacesGateway()
+        val client = geocoderClient(successResponse)
+        val viewModel = LocationPickViewModel(
+            null, application, GeocoderRequestBuilder(client, "key"),
+            LocationService(application), gateway
+        )
+
+        viewModel.onSearchTextChange("Hels", null)
+        viewModel.onSearchTextChange("Helsinki", null)
+        shadowOf(Looper.getMainLooper()).idleFor(349, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(0, gateway.requests)
+        shadowOf(Looper.getMainLooper()).idleFor(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(1, gateway.requests)
+        assertEquals("Helsinki", viewModel.searchText.value)
+        gateway.onSuccess!!(emptyList())
+        assertTrue(viewModel.suggestions.value.isEmpty())
+        assertFalse(viewModel.isQueryingSuggestions.value)
+        client.close()
+    }
+
+    @Test
+    fun lateAutocompleteFailureDoesNotClearLoadingForNewerQuery() {
+        val gateway = FakePlacesGateway()
+        val client = geocoderClient(successResponse)
+        val viewModel = LocationPickViewModel(
+            null, application, GeocoderRequestBuilder(client, "key"),
+            LocationService(application), gateway
+        )
+
+        viewModel.onSearchTextChange("first", null)
+        shadowOf(Looper.getMainLooper()).idleFor(350, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val oldFailure = gateway.onFailure!!
+        viewModel.onSearchTextChange("second", null)
+        oldFailure(IOException("old request failed"))
+
+        assertTrue(viewModel.isQueryingSuggestions.value)
+        assertEquals("second", viewModel.searchText.value)
+        client.close()
+    }
+
+    @Test
+    fun autocompleteFailureClearsLoadingAndSuggestions() {
+        val gateway = FakePlacesGateway()
+        val client = geocoderClient(successResponse)
+        val viewModel = LocationPickViewModel(
+            null, application, GeocoderRequestBuilder(client, "key"),
+            LocationService(application), gateway
+        )
+
+        viewModel.onSearchTextChange("missing", null)
+        shadowOf(Looper.getMainLooper()).idleFor(350, java.util.concurrent.TimeUnit.MILLISECONDS)
+        gateway.onFailure!!(IOException("service unavailable"))
+
+        assertFalse(viewModel.isQueryingSuggestions.value)
+        assertTrue(viewModel.suggestions.value.isEmpty())
+        client.close()
+    }
+
+    private class FakePlacesGateway : PlacesAutocompleteGateway {
+        var requests = 0
+        var onSuccess: ((List<AutocompletePrediction>) -> Unit)? = null
+        var onFailure: ((Exception) -> Unit)? = null
+        override fun find(
+            request: FindAutocompletePredictionsRequest,
+            onSuccess: (List<AutocompletePrediction>) -> Unit,
+            onFailure: (Exception) -> Unit
+        ) {
+            requests++
+            this.onSuccess = onSuccess
+            this.onFailure = onFailure
+        }
     }
 
     private fun geocoderClient(body: String) = HttpClient(MockEngine {

@@ -15,6 +15,11 @@ import com.google.maps.android.compose.MapType
 import com.tommihirvonen.exifnotes.screens.framesmap.FramesMapViewModel
 import com.tommihirvonen.exifnotes.screens.location.LocationPickViewModel
 import com.tommihirvonen.exifnotes.screens.settings.SettingsViewModel
+import com.tommihirvonen.exifnotes.screens.settings.SettingsWorkScheduler
+import com.tommihirvonen.exifnotes.screens.settings.SettingsDocumentGateway
+import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesExportWorker
+import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesImportWorker
+import androidx.work.OneTimeWorkRequest
 import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
 import com.tommihirvonen.exifnotes.theme.Theme
 import com.tommihirvonen.exifnotes.theme.ThemeViewModel
@@ -24,6 +29,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -57,7 +68,7 @@ class PreferencesViewModelTest {
             .putString(SettingsViewModel.KEY_ARTIST_NAME, "Initial artist")
             .putString(SettingsViewModel.KEY_FILE_ENDING, ".jpeg")
             .commit()
-        val viewModel = SettingsViewModel(application, fixture.database, fixture.frameRepository)
+        val viewModel = settingsViewModel(RecordingScheduler(), RecordingDocuments())
 
         assertFalse(viewModel.locationUpdatesEnabled.value)
         assertEquals("Initial artist", viewModel.artistName.value)
@@ -83,12 +94,127 @@ class PreferencesViewModelTest {
 
     @Test
     fun settingsViewModel_acceptsTermsAndReflectsState() {
-        val viewModel = SettingsViewModel(application, fixture.database, fixture.frameRepository)
+        val viewModel = settingsViewModel(RecordingScheduler(), RecordingDocuments())
 
         assertFalse(viewModel.termsOfUseAccepted.value)
         viewModel.acceptTermsOfUse()
 
         assertTrue(viewModel.termsOfUseAccepted.value)
+    }
+
+    @Test
+    fun settingsSchedulesComplementaryPictureWorkersWithUriAndFilenames() {
+        val scheduler = RecordingScheduler()
+        val documents = RecordingDocuments()
+        val viewModel = settingsViewModel(scheduler, documents)
+        val uri = android.net.Uri.parse("content://test/pictures")
+
+        viewModel.exportComplementaryPictures(uri)
+        viewModel.importComplementaryPictures(uri)
+
+        assertEquals(2, scheduler.requests.size)
+        val exportData = scheduler.requests[0].workSpec.input
+        assertEquals(uri.toString(), exportData.getString(ComplementaryPicturesExportWorker.TARGET_URI))
+        assertTrue(exportData.keyValueMap.containsKey(ComplementaryPicturesExportWorker.FILENAMES))
+        assertEquals(uri.toString(), scheduler.requests[1].workSpec.input
+            .getString(ComplementaryPicturesImportWorker.TARGET_URI))
+    }
+
+    @Test
+    fun databaseExportCopiesDatabaseBytesAndCallsSuccess() {
+        fixture.database.writableDatabase
+        val documents = RecordingDocuments()
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var succeeded = false
+        var failed = false
+
+        viewModel.exportDatabase(android.net.Uri.parse("content://test/export"), { succeeded = true }, { failed = true })
+
+        assertTrue(succeeded)
+        assertFalse(failed)
+        assertTrue(documents.outputClosed)
+    }
+
+    @Test
+    fun databaseImportRejectsNonDatabaseDocumentBeforeCopying() {
+        val documents = RecordingDocuments().apply { name = "notes.txt" }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var error: String? = null
+
+        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), {}, { error = it })
+
+        assertEquals("Not a valid .db file!", error)
+        assertFalse(documents.cacheCopyRequested)
+    }
+
+    @Test
+    fun databaseImportCopiesDatabaseAndReportsSuccess() {
+        fixture.database.writableDatabase
+        val sourceCopy = File.createTempFile("app-import-test", ".db", application.cacheDir)
+        fixture.database.getDatabaseFile().copyTo(sourceCopy, overwrite = true)
+        val documents = RecordingDocuments().apply { cachedFile = sourceCopy }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var successMessage: String? = null
+        var error: String? = null
+
+        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), { successMessage = it }, { error = it })
+
+        assertEquals(application.getString(com.tommihirvonen.exifnotes.R.string.DatabaseImported), successMessage)
+        assertEquals(null, error)
+        sourceCopy.delete()
+    }
+
+    @Test
+    fun databaseImportReportsUnreadableDocument() {
+        val documents = RecordingDocuments().apply { name = null }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var error: String? = null
+
+        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), {}, { error = it })
+
+        assertEquals("Could not read source document name", error)
+        assertFalse(documents.cacheCopyRequested)
+    }
+
+    @Test
+    fun databaseExportReportsUnavailableDestination() {
+        val documents = RecordingDocuments().apply { outputAvailable = false }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var failed = false
+
+        viewModel.exportDatabase(android.net.Uri.parse("content://test/export"), {}, { failed = true })
+
+        assertTrue(failed)
+    }
+
+    private class RecordingScheduler : SettingsWorkScheduler {
+        val requests = mutableListOf<OneTimeWorkRequest>()
+        override fun enqueue(request: OneTimeWorkRequest) { requests += request }
+    }
+
+    private fun settingsViewModel(scheduler: RecordingScheduler, documents: RecordingDocuments) =
+        SettingsViewModel(application, fixture.database, fixture.frameRepository, scheduler, documents)
+
+    private class RecordingDocuments : SettingsDocumentGateway {
+        var name: String? = "backup.db"
+        var outputAvailable = true
+        var cacheCopyRequested = false
+        var cachedFile: File? = null
+        var outputClosed = false
+        val output = object : ByteArrayOutputStream() {
+            override fun close() {
+                outputClosed = true
+                super.close()
+            }
+        }
+        override fun displayName(uri: android.net.Uri): String? = name
+        override fun openInput(uri: android.net.Uri): InputStream = ByteArrayInputStream(byteArrayOf())
+        override fun openOutput(uri: android.net.Uri): OutputStream? = if (outputAvailable) output else null
+        override fun cacheCopy(uri: android.net.Uri): File {
+            cacheCopyRequested = true
+            cachedFile?.let { return it }
+            throw IOException("Not used in this test")
+        }
     }
 
     @Test
