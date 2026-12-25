@@ -59,7 +59,19 @@ If you feel like you're up to the task, code contributions are most welcome! Her
 
 Use the Gradle wrapper from the repository root. Android Studio's bundled JDK can be selected in Android Studio under **Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK**. From a terminal, set `JAVA_HOME` to Android Studio's `jbr` directory if Java is not already on `PATH`.
 
-Run all local JVM unit tests with `./gradlew testDebugUnitTest` (Windows: `gradlew.bat testDebugUnitTest`). Run Android instrumentation tests with `./gradlew connectedDebugAndroidTest` (Windows: `gradlew.bat connectedDebugAndroidTest`); this needs a running emulator or attached device (currently only sample template tests exist in `:app` and `:core`). To focus on one module, use a qualified task such as `./gradlew :data:testDebugUnitTest`.
+Run all local JVM unit tests with `./gradlew testDebugUnitTest` (Windows: `gradlew.bat testDebugUnitTest`). Run Android instrumentation tests across all modules with `./gradlew connectedDebugAndroidTest` (Windows: `gradlew.bat connectedDebugAndroidTest`); this requires a running emulator or attached device (`adb devices`). To focus on one module, use a qualified task such as `./gradlew :data:testDebugUnitTest`, `./gradlew :data:connectedDebugAndroidTest`, or `./gradlew :app:connectedDebugAndroidTest`. To run a single instrumentation test class, pass `-Pandroid.testInstrumentationRunnerArguments.class=<fully.qualified.TestClass>`, for example:
+
+```bash
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.tommihirvonen.exifnotes.MainActivitySmokeTest
+```
+
+Instrumentation tests cover Android runtime behavior that Robolectric cannot reliably reproduce:
+- `:app` — `MainActivitySmokeTest` (Hilt DI, Compose Navigation, and real SQLite repositories end-to-end), `MainActivityLifecycleTest` (activity recreation and permission-denied handling; run standalone on a fresh install or after `adb shell pm revoke` to exercise the denied branch, since `MainActivitySmokeTest` grants permissions for the same test run), `ComplementaryPicturesWorkersTest` (`WorkManager` zip export/import workers on real storage), and `DocumentAndShareUriTest` (`SettingsDocumentGateway` and `RollShareIntentBuilder` real `content://`/`file://` URIs and `FileProvider` grants).
+- `:data` — `RealSqliteSmokeTest` (real Android SQLite schema creation, integrity checks, v25→current migrations, foreign-key cascades, and `Database.importDatabase` rollback).
+- `:core` — only the sample template test (`ExampleInstrumentedTest`); core logic is covered by JVM unit tests.
+
+Run the relevant instrumentation tests after changing Hilt/navigation wiring, `MainActivity` lifecycle or permission handling, `WorkManager` workers, `ContentResolver`/`FileProvider` URI handling, or SQLite schema/migrations/`importDatabase`.
 
 Core, data, and app JVM unit tests use Robolectric with Android resources enabled; they do not need an emulator. Run `:core:testDebugUnitTest` after changing core entity behavior, sorting, conversions, parsers, or serializers. Run `:data:testDebugUnitTest` after changing schema creation, migrations, database integrity rules, or repository persistence/query behavior. Run `:app:testDebugUnitTest` after changing export builders, app helpers, services, view-model behavior, or Compose UI screens/components. Every schema change should cover fresh database creation and upgrades from affected earlier versions, including preservation/default behavior for existing rows. Keep tests independent of network services and API credentials.
 
