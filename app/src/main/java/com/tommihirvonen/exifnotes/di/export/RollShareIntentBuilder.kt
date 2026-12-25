@@ -18,6 +18,7 @@
 
 package com.tommihirvonen.exifnotes.di.export
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -76,6 +77,8 @@ class RollShareIntentBuilder @Inject constructor(
                 Uri.fromFile(file)
             }
             shareIntent.putExtra(Intent.EXTRA_STREAM, uri)
+            shareIntent.clipData = ClipData.newUri(context.contentResolver, file.name, uri)
+            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } else {
             // Multiple files are being shared
 
@@ -94,6 +97,12 @@ class RollShareIntentBuilder @Inject constructor(
                 addAll(uris)
             }
             shareIntent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayList)
+            shareIntent.clipData = ClipData.newUri(
+                context.contentResolver, files.first().name, uris.first()
+            ).apply {
+                uris.drop(1).forEach { uri -> addItem(ClipData.Item(uri)) }
+            }
+            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return shareIntent
     }
