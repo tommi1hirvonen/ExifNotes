@@ -1,0 +1,212 @@
+/*
+ * Exif Notes
+ * Copyright (C) 2026  Tommi Hirvonen
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+
+package com.tommihirvonen.exifnotes.database
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tommihirvonen.exifnotes.data.Database
+import com.tommihirvonen.exifnotes.data.constants.*
+import com.tommihirvonen.exifnotes.data.integrity.ExifNotesIntegrityCheck
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class RealSqliteSmokeTest {
+    private lateinit var context: Context
+    private var database: Database? = null
+    private val tempFiles = mutableListOf<File>()
+
+    @Before
+    fun setUp() {
+        context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase("filmnotes.db")
+        context.deleteDatabase("filmnotes.db_backup")
+    }
+
+    @After
+    fun tearDown() {
+        database?.close()
+        database = null
+        context.deleteDatabase("filmnotes.db")
+        context.deleteDatabase("filmnotes.db_backup")
+        tempFiles.forEach { it.delete() }
+        tempFiles.clear()
+    }
+
+    @Test
+    fun freshDatabase_passesIntegrityCheckAndEnablesForeignKeys() {
+        val db = Database(context).also { database = it }
+        val sqlite = db.writableDatabase
+
+        assertEquals(27, sqlite.version)
+        assertTrue(ExifNotesIntegrityCheck(sqlite).runCheck())
+
+        val foreignKeys = sqlite.rawQuery("PRAGMA foreign_keys;", null).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getInt(0)
+        }
+        assertEquals(1, foreignKeys)
+    }
+
+    @Test
+    fun upgradeDirectlyFrom25To27_preservesRowsAndAddsExpectedColumns() {
+        Database(context, 25).use { helper ->
+            val sqlite = helper.writableDatabase
+            sqlite.insert(TABLE_FILTERS, null, ContentValues().apply {
+                put(KEY_FILTER_ID, 7L)
+                put(KEY_FILTER_MAKE, "Hoya")
+                put(KEY_FILTER_MODEL, "ND")
+            })
+            val rollId = sqlite.insert(TABLE_ROLLS, null, ContentValues().apply {
+                put(KEY_ROLL_ID, 3L)
+                put(KEY_ROLLNAME, "Real SQLite roll")
+                put(KEY_ROLL_DATE, "2024-06-01T10:20:30")
+            })
+            sqlite.insert(TABLE_FRAMES, null, ContentValues().apply {
+                put(KEY_FRAME_ID, 9L)
+                put(KEY_ROLL_ID, rollId)
+                put(KEY_COUNT, 1)
+                put(KEY_DATE, "2024-06-01T10:20:30")
+            })
+        }
+
+        val db = Database(context).also { database = it }
+        val sqlite = db.writableDatabase
+
+        assertEquals(27, sqlite.version)
+        assertTrue(ExifNotesIntegrityCheck(sqlite).runCheck())
+
+        sqlite.rawQuery(
+            "SELECT $KEY_FILTER_MAKE, $KEY_FILTER_MODEL, $KEY_FILTER_TYPE, $KEY_FILTER_FACTOR " +
+                "FROM $TABLE_FILTERS WHERE $KEY_FILTER_ID = 7",
+            null
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Hoya", cursor.getString(0))
+            assertEquals("ND", cursor.getString(1))
+            assertEquals(0, cursor.getInt(2))
+            assertEquals("1.0", cursor.getString(3))
+        }
+
+        sqlite.rawQuery(
+            "SELECT $KEY_ROLL_ID, $KEY_COUNT, $KEY_DATE, $KEY_TIME_ZONE_ID, $KEY_UTC_OFFSET_SECONDS " +
+                "FROM $TABLE_FRAMES WHERE $KEY_FRAME_ID = 9",
+            null
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(3L, cursor.getLong(0))
+            assertEquals(1, cursor.getInt(1))
+            assertEquals("2024-06-01T10:20:30", cursor.getString(2))
+            assertTrue(cursor.isNull(3))
+            assertTrue(cursor.isNull(4))
+        }
+    }
+
+    @Test
+    fun deletingRoll_cascadesToFrames() {
+        val db = Database(context).also { database = it }
+        val sqlite = db.writableDatabase
+
+        val rollId = sqlite.insert(TABLE_ROLLS, null, ContentValues().apply {
+            put(KEY_ROLLNAME, "Cascade test roll")
+            put(KEY_ROLL_DATE, "2024-06-01T10:20:30")
+        })
+        assertTrue(rollId > 0)
+
+        val frameId = sqlite.insert(TABLE_FRAMES, null, ContentValues().apply {
+            put(KEY_ROLL_ID, rollId)
+            put(KEY_COUNT, 1)
+            put(KEY_DATE, "2024-06-01T10:25:00")
+        })
+        assertTrue(frameId > 0)
+
+        assertEquals(1, sqlite.delete(TABLE_ROLLS, "$KEY_ROLL_ID = ?", arrayOf(rollId.toString())))
+
+        val remainingFrames = sqlite.rawQuery(
+            "SELECT COUNT(*) FROM $TABLE_FRAMES WHERE $KEY_ROLL_ID = ?",
+            arrayOf(rollId.toString())
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getInt(0)
+        }
+        assertEquals(0, remainingFrames)
+    }
+
+    @Test
+    fun importDatabase_withCorruptFile_returnsFalseAndRestoresPreviousDatabase() {
+        val db = Database(context).also { database = it }
+        insertCamera(db.writableDatabase, "PreservedMake", "PreservedModel")
+        db.close()
+
+        val corruptFile = tempFile("corrupt.db").apply {
+            writeBytes("not a valid sqlite database header at all".toByteArray())
+        }
+
+        // Database.importDatabase shows a Toast on error paths, which requires a Looper.
+        var imported = true
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            imported = db.importDatabase(corruptFile.absolutePath)
+        }
+
+        assertFalse(imported)
+        assertEquals(listOf("PreservedModel"), getCameraModels(db.readableDatabase))
+    }
+
+    @Test
+    fun importDatabase_withValidFile_replacesActiveDatabase() {
+        val db = Database(context).also { database = it }
+        insertCamera(db.writableDatabase, "ActiveMake", "ActiveModel")
+        db.close()
+
+        val importFile = tempFile("import_valid.db")
+        db.getDatabaseFile().copyTo(importFile, overwrite = true)
+        SQLiteDatabase.openDatabase(importFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { sourceSqlite ->
+            sourceSqlite.delete(TABLE_CAMERAS, null, null)
+            insertCamera(sourceSqlite, "ImportedMake", "ImportedModel")
+        }
+
+        assertEquals(listOf("ActiveModel"), getCameraModels(db.readableDatabase))
+        assertTrue(db.importDatabase(importFile.absolutePath))
+        assertEquals(listOf("ImportedModel"), getCameraModels(db.readableDatabase))
+    }
+
+    private fun insertCamera(db: SQLiteDatabase, make: String, model: String) {
+        val id = db.insert(TABLE_CAMERAS, null, ContentValues().apply {
+            put(KEY_CAMERA_MAKE, make)
+            put(KEY_CAMERA_MODEL, model)
+            put(KEY_CAMERA_SHUTTER_INCREMENTS, 0)
+            put(KEY_CAMERA_EXPOSURE_COMP_INCREMENTS, 0)
+        })
+        assertTrue("Insert camera should succeed", id > 0)
+    }
+
+    private fun getCameraModels(db: SQLiteDatabase): List<String> {
+        val models = mutableListOf<String>()
+        db.rawQuery("SELECT $KEY_CAMERA_MODEL FROM $TABLE_CAMERAS", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                models.add(cursor.getString(0))
+            }
+        }
+        return models
+    }
+
+    private fun tempFile(name: String): File =
+        File(context.cacheDir, name).also { tempFiles.add(it) }
+}
