@@ -34,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.Increment
@@ -119,6 +120,8 @@ class LensEditContentTest {
 
     @Test
     fun validationErrorsAndSubmit_workAsExpected() {
+        val makeChanges = mutableListOf<String>()
+        val modelChanges = mutableListOf<String>()
         var submitCount = 0
         val rangeError = "Invalid aperture range"
         renderLensEdit(
@@ -132,13 +135,21 @@ class LensEditContentTest {
             makeError = true,
             modelError = true,
             apertureRangeError = rangeError,
+            onMakeChange = { makeChanges.add(it) },
+            onModelChange = { modelChanges.add(it) },
             onSubmit = { submitCount++ }
         )
 
-        composeTestRule.onNodeWithText("Canon")
-            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
-        composeTestRule.onNodeWithText("FD 50mm f/1.4")
-            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        val makeField = composeTestRule.onNodeWithText("Canon")
+        makeField.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        makeField.performTextReplacement("Nikon")
+        assertEquals(listOf("Nikon"), makeChanges)
+
+        val modelField = composeTestRule.onNodeWithText("FD 50mm f/1.4")
+        modelField.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        modelField.performTextReplacement("50mm f/1.8")
+        assertEquals(listOf("50mm f/1.8"), modelChanges)
+
         composeTestRule.onNodeWithText(rangeError)
             .performScrollTo()
             .assertIsDisplayed()

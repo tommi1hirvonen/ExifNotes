@@ -24,8 +24,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -153,11 +153,11 @@ class FrameEditContentTest {
             onApertureChange = { apertures.add(it) }
         )
 
-        composeTestRule.onAllNodes(hasTestTag("edit_aperture_button"))[0].performClick()
+        composeTestRule.onNodeWithTag("edit_aperture_button").performClick()
         // Confirm is disabled until a valid numeric value has been entered.
         composeTestRule.onNodeWithText(context.getString(R.string.OK)).assertIsNotEnabled()
 
-        composeTestRule.onAllNodes(hasTestTag("custom_aperture_input"))[0]
+        composeTestRule.onNodeWithTag("custom_aperture_input")
             .performTextInput("2.8")
         composeTestRule.onNodeWithText(context.getString(R.string.OK))
             .assertIsEnabled()
@@ -173,10 +173,10 @@ class FrameEditContentTest {
             onShutterChange = { shutters.add(it) }
         )
 
-        composeTestRule.onAllNodes(hasTestTag("edit_shutter_button"))[0]
+        composeTestRule.onNodeWithTag("edit_shutter_button")
             .performScrollTo()
             .performClick()
-        composeTestRule.onAllNodes(hasTestTag("custom_shutter_input"))[0]
+        composeTestRule.onNodeWithTag("custom_shutter_input")
             .performTextInput("1/125")
         composeTestRule.onNodeWithText(context.getString(R.string.OK)).performClick()
 

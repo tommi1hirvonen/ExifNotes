@@ -21,11 +21,14 @@ package com.tommihirvonen.exifnotes.screens.main
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.Label
@@ -117,6 +120,23 @@ class MainContentTest {
     }
 
     @Test
+    fun emptyListState_displaysNoRollsMessage() {
+        renderMain(rolls = LoadState.Success(emptyList()))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.NoRolls))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun loadingState_rendersProgressIndicator() {
+        renderMain(rolls = LoadState.InProgress())
+
+        composeTestRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun drawerFilterSelection_invokesOnRollFilterModeSet() {
         val selectedModes = mutableListOf<RollFilterMode>()
         renderMain(
@@ -133,6 +153,26 @@ class MainContentTest {
     }
 
     @Test
+    fun drawerLabelFilterSelection_invokesOnRollFilterModeSetWithLabel() {
+        val travelLabel = Label(id = 7, name = "Travel", rollCount = 3)
+        val selectedModes = mutableListOf<RollFilterMode>()
+        renderMain(
+            labels = listOf(travelLabel),
+            rollFilterMode = RollFilterMode.Active,
+            onRollFilterModeSet = { selectedModes.add(it) }
+        )
+
+        composeTestRule.onNodeWithTag("main_menu_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Travel").performScrollTo().assertIsDisplayed().performClick()
+
+        assertEquals(1, selectedModes.size)
+        val mode = selectedModes.single() as RollFilterMode.HasLabel
+        assertEquals(travelLabel, mode.label)
+    }
+
+    @Test
     fun actionMode_whenRollsSelected_triggersActionCallbacks() {
         val roll1 = Roll(id = 1, name = "Portra 400 Trip")
         val roll2 = Roll(id = 2, name = "HP5 Street")
@@ -145,11 +185,17 @@ class MainContentTest {
 
         composeTestRule.onNodeWithText("1/2").assertIsDisplayed()
 
+        // Delete opens confirmation dialog; cancel must not delete.
         composeTestRule.onNodeWithTag("action_mode_delete_button").performClick()
 
         val dialogTitle = context.resources.getQuantityString(R.plurals.ConfirmRollsDelete, 1, 1)
         composeTestRule.onNodeWithText(dialogTitle).assertIsDisplayed()
 
+        composeTestRule.onNodeWithText(context.getString(R.string.Cancel)).performClick()
+        assertEquals(0, deleteCount)
+
+        // Reopen and confirm delete.
+        composeTestRule.onNodeWithTag("action_mode_delete_button").performClick()
         composeTestRule.onNodeWithText(context.getString(R.string.OK)).performClick()
 
         assertEquals(1, deleteCount)

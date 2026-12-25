@@ -21,8 +21,8 @@ package com.tommihirvonen.exifnotes.screens.labels
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
@@ -110,7 +110,7 @@ class LabelsContentTest {
         )
 
         // Open the delete confirmation dialog via the icon-only delete button.
-        composeTestRule.onAllNodes(hasTestTag("delete_label_button"))[0].performClick()
+        composeTestRule.onNodeWithTag("delete_label_button").performClick()
         composeTestRule.onNodeWithText(context.getString(R.string.DeleteLabel))
             .assertIsDisplayed()
 
@@ -119,7 +119,7 @@ class LabelsContentTest {
         assertTrue(deleted.isEmpty())
 
         // Reopen the dialog and confirm.
-        composeTestRule.onAllNodes(hasTestTag("delete_label_button"))[0].performClick()
+        composeTestRule.onNodeWithTag("delete_label_button").performClick()
         composeTestRule.onNodeWithText(context.getString(R.string.Yes)).performClick()
 
         assertEquals(listOf(label), deleted)

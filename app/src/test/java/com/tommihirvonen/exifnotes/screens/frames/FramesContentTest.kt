@@ -21,6 +21,8 @@ package com.tommihirvonen.exifnotes.screens.frames
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -106,6 +108,15 @@ class FramesContentTest {
         composeTestRule.onNodeWithTag("frames_fab").performClick()
 
         assertEquals(1, fabClicks)
+    }
+
+    @Test
+    fun loadingState_rendersProgressIndicator() {
+        renderFrames(frames = LoadState.InProgress())
+
+        composeTestRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+        ).assertIsDisplayed()
     }
 
     @Test
