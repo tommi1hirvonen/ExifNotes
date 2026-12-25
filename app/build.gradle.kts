@@ -142,6 +142,7 @@ dependencies {
     @Suppress("AvoidDuplicateDependencies")
     testImplementation(libs.androidx.compose.test.junit)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.espresso.core)
     @Suppress("AvoidDuplicateDependencies")
     androidTestImplementation(libs.androidx.compose.test.junit)

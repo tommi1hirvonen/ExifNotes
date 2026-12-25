@@ -4,8 +4,9 @@ kotlin = "2.4.10"
 coreKtx = "1.15.0"
 junit = "4.13.2"
 junitAndroidx = "1.2.1"
+testRules = "1.6.1"
 robolectric = "4.17"
-espressoCore = "3.6.1"
+espressoCore = "3.7.0"
 appcompat = "1.7.1"
 material = "1.12.0"
 preference = "1.2.1"
@@ -64,6 +65,7 @@ apache-commons-text = { group = "org.apache.commons", name = "commons-text", ver
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitAndroidx" }
+androidx-test-rules = { group = "androidx.test", name = "rules", version.ref = "testRules" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 androidx-compose-test-junit = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
