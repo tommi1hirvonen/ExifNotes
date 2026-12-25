@@ -13,12 +13,14 @@ package com.tommihirvonen.exifnotes.screens
 import android.os.Looper
 import com.google.android.gms.maps.model.LatLng
 import com.tommihirvonen.exifnotes.core.entities.Frame
+import com.tommihirvonen.exifnotes.core.entities.LightSource
 import com.tommihirvonen.exifnotes.core.entities.Roll
 import com.tommihirvonen.exifnotes.di.geocoder.GeocoderRequestBuilder
 import com.tommihirvonen.exifnotes.di.location.LocationService
 import com.tommihirvonen.exifnotes.di.location.TimeZoneService
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesDirectoryProvider
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesManager
+import com.tommihirvonen.exifnotes.screens.frameedit.estimateFrameDateTime
 import com.tommihirvonen.exifnotes.screens.frameedit.FrameViewModel
 import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
 import com.tommihirvonen.exifnotes.testutil.ViewModelTestScopes
@@ -32,6 +34,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -137,17 +140,206 @@ class FrameViewModelTest {
         assertTrue(viewModel.validate())
     }
 
+    @Test
+    fun newFrameDateUsesNeighborMidpointAndReestimatesUntilManuallyChanged() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Insert", date = date))
+        val previousFrame = fixture.frameRepository.addFrame(
+            Frame(
+                rollId = roll.id,
+                count = 1,
+                date = LocalDateTime.of(2024, 6, 7, 8, 0),
+                timeZoneId = "Europe/Helsinki",
+                utcOffsetSeconds = 10_800,
+                shutter = "1/125",
+                aperture = "2.8",
+                focalLength = 35,
+                lightSource = LightSource.Daylight
+            )
+        )
+        fixture.frameRepository.addFrame(
+            Frame(
+                rollId = roll.id,
+                count = 3,
+                date = LocalDateTime.of(2024, 6, 7, 12, 0),
+                timeZoneId = "UTC",
+                utcOffsetSeconds = 0,
+                shutter = "1/60",
+                aperture = "5.6",
+                focalLength = 50,
+                lightSource = LightSource.Tungsten
+            )
+        )
+        val client = mockClient { error("No request expected") }
+        val viewModel = viewModelScopes.track(
+            frameViewModel(
+                rollId = roll.id,
+                frameId = -1,
+                timeZoneService = TimeZoneService(client, ""),
+                client = client,
+                previousFrameId = previousFrame.id,
+                frameCount = 2
+            )
+        )
+
+        assertEquals(LocalDateTime.of(2024, 6, 7, 11, 30), viewModel.frame.value.date)
+        assertEquals("Europe/Helsinki", viewModel.frame.value.timeZoneId)
+        assertEquals(10_800, viewModel.frame.value.utcOffsetSeconds)
+        assertEquals("1/125", viewModel.frame.value.shutter)
+        assertEquals("2.8", viewModel.frame.value.aperture)
+        assertEquals(35, viewModel.frame.value.focalLength)
+        assertEquals(LightSource.Daylight, viewModel.frame.value.lightSource)
+        assertFalse(viewModel.dateEstimateNeedsReview.value)
+        assertTrue(viewModel.shiftsExistingFrames.value)
+
+        viewModel.setCount(4)
+        assertEquals(LocalDateTime.of(2024, 6, 7, 12, 5), viewModel.frame.value.date)
+        assertEquals("1/60", viewModel.frame.value.shutter)
+        assertEquals("5.6", viewModel.frame.value.aperture)
+        assertEquals(50, viewModel.frame.value.focalLength)
+        assertEquals(LightSource.Tungsten, viewModel.frame.value.lightSource)
+        assertFalse(viewModel.shiftsExistingFrames.value)
+
+        val manuallyChosenDate = LocalDateTime.of(2024, 6, 7, 15, 30)
+        viewModel.setDate(manuallyChosenDate)
+        viewModel.setShutter("1/100")
+        viewModel.setCount(2)
+        assertEquals(manuallyChosenDate, viewModel.frame.value.date)
+        assertEquals("1/100", viewModel.frame.value.shutter)
+        assertEquals("2.8", viewModel.frame.value.aperture)
+        assertEquals(35, viewModel.frame.value.focalLength)
+        assertFalse(viewModel.dateEstimateNeedsReview.value)
+        assertTrue(viewModel.shiftsExistingFrames.value)
+    }
+
+    @Test
+    fun conflictingNeighborDatesFallBackAndRequestReview() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Conflicting", date = date))
+        val previousFrame = fixture.frameRepository.addFrame(
+            Frame(
+                rollId = roll.id,
+                count = 1,
+                date = LocalDateTime.of(2024, 6, 7, 8, 15),
+                timeZoneId = "UTC",
+                utcOffsetSeconds = 0
+            )
+        )
+        fixture.frameRepository.addFrame(
+            Frame(
+                rollId = roll.id,
+                count = 3,
+                date = LocalDateTime.of(2024, 6, 7, 8, 0),
+                timeZoneId = "UTC",
+                utcOffsetSeconds = 0
+            )
+        )
+        val client = mockClient { error("No request expected") }
+        val viewModel = viewModelScopes.track(
+            frameViewModel(
+                rollId = roll.id,
+                frameId = -1,
+                timeZoneService = TimeZoneService(client, ""),
+                client = client,
+                previousFrameId = previousFrame.id,
+                frameCount = 2
+            )
+        )
+
+        assertEquals(LocalDateTime.of(2024, 6, 7, 8, 20), viewModel.frame.value.date)
+        assertTrue(viewModel.dateEstimateNeedsReview.value)
+
+        viewModel.setDate(LocalDateTime.of(2024, 6, 7, 8, 10))
+        assertFalse(viewModel.dateEstimateNeedsReview.value)
+    }
+
+    @Test
+    fun estimateUsesFiveMinuteOffsetAtRollEndsAndCurrentTimeWhenEmpty() {
+        val nextFrame = Frame(
+            rollId = 1,
+            count = 2,
+            date = LocalDateTime.of(2024, 6, 7, 8, 9),
+            timeZoneId = "UTC",
+            utcOffsetSeconds = 0
+        )
+        val now = java.time.ZonedDateTime.parse("2024-06-07T10:00:00+02:00[Europe/Helsinki]")
+
+        assertEquals(
+            LocalDateTime.of(2024, 6, 7, 8, 4),
+            estimateFrameDateTime(1, listOf(nextFrame), now).date
+        )
+        assertEquals(
+            LocalDateTime.of(2024, 6, 7, 8, 14),
+            estimateFrameDateTime(3, listOf(nextFrame), now).date
+        )
+        assertEquals(
+            now.toLocalDateTime(),
+            estimateFrameDateTime(
+                3,
+                listOf(nextFrame),
+                now,
+                useCurrentDateTimeForAppend = true
+            ).date
+        )
+        assertEquals(
+            now.zone.id,
+            estimateFrameDateTime(
+                3,
+                listOf(nextFrame),
+                now,
+                useCurrentDateTimeForAppend = true
+            ).timeZoneId
+        )
+        assertEquals(now.toLocalDateTime(), estimateFrameDateTime(1, emptyList(), now).date)
+    }
+
+    @Test
+    fun addingFrameWithFabUsesCurrentTimeInsteadOfPreviousFrameOffset() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Append", date = date))
+        val previousFrame = fixture.frameRepository.addFrame(
+            Frame(
+                rollId = roll.id,
+                count = 1,
+                date = LocalDateTime.of(2024, 6, 7, 8, 9),
+                timeZoneId = "UTC",
+                utcOffsetSeconds = 0
+            )
+        )
+        val client = mockClient { error("No request expected") }
+        val before = java.time.ZonedDateTime.now().toLocalDateTime().minusSeconds(1)
+        val viewModel = viewModelScopes.track(
+            frameViewModel(
+                rollId = roll.id,
+                frameId = -1,
+                timeZoneService = TimeZoneService(client, ""),
+                client = client,
+                previousFrameId = previousFrame.id,
+                frameCount = 2,
+                estimateDate = false,
+                useCurrentDateTimeForAppend = true
+            )
+        )
+        val after = java.time.ZonedDateTime.now().toLocalDateTime().plusSeconds(1)
+
+        assertFalse(viewModel.frame.value.date.isBefore(before))
+        assertFalse(viewModel.frame.value.date.isAfter(after))
+        assertFalse(viewModel.shiftsExistingFrames.value)
+    }
+
     private fun frameViewModel(
         rollId: Long,
         frameId: Long,
         timeZoneService: TimeZoneService,
-        client: HttpClient
+        client: HttpClient,
+        previousFrameId: Long = 0,
+        frameCount: Int = 1,
+        estimateDate: Boolean = true,
+        useCurrentDateTimeForAppend: Boolean = false
     ) = FrameViewModel(
         rollId = rollId,
         frameId = frameId,
-        previousFrameId = 0,
-        frameCount = 1,
-        estimateDate = true,
+        previousFrameId = previousFrameId,
+        frameCount = frameCount,
+        estimateDate = estimateDate,
+        useCurrentDateTimeForAppend = useCurrentDateTimeForAppend,
         application = application,
         frameRepository = fixture.frameRepository,
         rollRepository = fixture.rollRepository,

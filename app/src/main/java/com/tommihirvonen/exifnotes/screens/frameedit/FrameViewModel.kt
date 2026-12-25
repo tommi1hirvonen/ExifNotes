@@ -65,8 +65,105 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.time.DateTimeException
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
+
+internal data class FrameDateEstimate(
+    val date: LocalDateTime,
+    val timeZoneId: String,
+    val utcOffsetSeconds: Int,
+    val needsReview: Boolean
+)
+
+internal fun estimateFrameDateTime(
+    frameCount: Int,
+    frames: List<Frame>,
+    now: ZonedDateTime = ZonedDateTime.now(),
+    useCurrentDateTimeForAppend: Boolean = false
+): FrameDateEstimate {
+    val previousFrame = frames.filter { it.count < frameCount }.maxByOrNull(Frame::count)
+    val nextFrame = frames.filter { it.count >= frameCount }.minByOrNull(Frame::count)
+    val previousInstant = previousFrame?.toInstantOrNull()
+    val nextInstant = nextFrame?.toInstantOrNull()
+
+    val (instant, needsReview) = when {
+        previousFrame == null && nextFrame == null ->
+            now.toInstant() to false
+        previousFrame == null && nextInstant != null ->
+            nextInstant.minus(Duration.ofMinutes(5)) to false
+        nextFrame == null && previousInstant != null ->
+            if (useCurrentDateTimeForAppend) now.toInstant() to false
+            else previousInstant.plus(Duration.ofMinutes(5)) to false
+        previousInstant != null && nextInstant != null && nextInstant.isAfter(previousInstant) -> {
+            val midpoint = previousInstant.plus(
+                Duration.between(previousInstant, nextInstant).dividedBy(2)
+            )
+            if (midpoint.isAfter(previousInstant) && midpoint.isBefore(nextInstant)) {
+                midpoint to false
+            } else {
+                (previousInstant.plus(Duration.ofMinutes(5))) to true
+            }
+        }
+        else -> {
+            val fallback = previousInstant?.plus(Duration.ofMinutes(5))
+                ?: nextInstant?.minus(Duration.ofMinutes(5))
+                ?: now.toInstant()
+            fallback to true
+        }
+    }
+
+    val zone = if (useCurrentDateTimeForAppend && nextFrame == null) {
+        now.zone
+    } else {
+        previousFrame?.zoneOrNull() ?: nextFrame?.zoneOrNull() ?: now.zone
+    }
+    val zonedDateTime = instant.atZone(zone)
+    return FrameDateEstimate(
+        date = zonedDateTime.toLocalDateTime(),
+        timeZoneId = zone.id,
+        utcOffsetSeconds = zonedDateTime.offset.totalSeconds,
+        needsReview = needsReview
+    )
+}
+
+private fun Frame.toInstantOrNull(): Instant? {
+    val offset = utcOffsetSeconds?.let { seconds ->
+        try {
+            ZoneOffset.ofTotalSeconds(seconds)
+        } catch (_: DateTimeException) {
+            null
+        }
+    } ?: timeZoneId?.let { id ->
+        try {
+            ZoneId.of(id).rules.getValidOffsets(date).firstOrNull()
+        } catch (_: DateTimeException) {
+            null
+        }
+    } ?: return null
+    return date.toInstant(offset)
+}
+
+private fun Frame.zoneOrNull(): ZoneId? {
+    timeZoneId?.let { id ->
+        try {
+            return ZoneId.of(id)
+        } catch (_: DateTimeException) {
+            // Fall back to the stored fixed offset when the zone ID is unknown.
+        }
+    }
+    return utcOffsetSeconds?.let { seconds ->
+        try {
+            ZoneOffset.ofTotalSeconds(seconds)
+        } catch (_: DateTimeException) {
+            null
+        }
+    }
+}
 
 @HiltViewModel(assistedFactory = FrameViewModel.Factory::class )
 class FrameViewModel @AssistedInject constructor(
@@ -74,7 +171,8 @@ class FrameViewModel @AssistedInject constructor(
     @Assisted("frameId") frameId: Long,
     @Assisted("previousFrameId") previousFrameId: Long,
     @Assisted("frameCount") frameCount: Int,
-    @Assisted estimateDate: Boolean,
+    @Assisted("estimateDate") estimateDate: Boolean,
+    @Assisted("useCurrentDateTimeForAppend") private val useCurrentDateTimeForAppend: Boolean,
     private val application: Application,
     private val frameRepository: FrameRepository,
     rollRepository: RollRepository,
@@ -96,7 +194,8 @@ class FrameViewModel @AssistedInject constructor(
             @Assisted("frameId") frameId: Long,
             @Assisted("previousFrameId") previousFrameId: Long,
             @Assisted("frameCount") frameCount: Int,
-            @Assisted estimateDate: Boolean
+            @Assisted("estimateDate") estimateDate: Boolean,
+            @Assisted("useCurrentDateTimeForAppend") useCurrentDateTimeForAppend: Boolean
         ): FrameViewModel
     }
 
@@ -108,9 +207,21 @@ class FrameViewModel @AssistedInject constructor(
     private val _apertureValues: MutableStateFlow<List<String>>
     private val _isResolvingFormattedAddress = MutableStateFlow(false)
     private val _isResolvingTimeZone = MutableStateFlow(false)
+    private val _dateEstimateNeedsReview = MutableStateFlow(false)
+    val dateEstimateNeedsReview = _dateEstimateNeedsReview.asStateFlow()
+    private val _shiftsExistingFrames = MutableStateFlow(false)
+    val shiftsExistingFrames = _shiftsExistingFrames.asStateFlow()
     private var timeZoneJob: Job? = null
     private var timeZoneResolved = false
+    private var dateWasManuallyChanged = false
+    private var lensWasManuallyChanged = false
+    private var shutterWasManuallyChanged = false
+    private var apertureWasManuallyChanged = false
+    private var filtersWereManuallyChanged = false
+    private var focalLengthWasManuallyChanged = false
+    private var lightSourceWasManuallyChanged = false
     private val existingFrame = frameRepository.getFrame(frameId)
+    private val rollFrames: List<Frame>
     private val _pictureBitmap = MutableStateFlow<Bitmap?>(null)
     private val _pictureRotation = MutableStateFlow(0f)
     private val _snackbarMessage = MutableStateFlow(SnackbarMessage())
@@ -118,6 +229,10 @@ class FrameViewModel @AssistedInject constructor(
     private var placeholderPictureFilename: String? = null
 
     init {
+        val existingRoll = rollRepository.getRoll(rollId)
+        roll = existingRoll ?: Roll()
+        rollFrames = existingRoll?.let(frameRepository::getFrames).orEmpty()
+
         val frame = if (existingFrame != null) {
             existingFrame.pictureFilename?.let {
                 val exists = complementaryPicturesManager
@@ -131,17 +246,20 @@ class FrameViewModel @AssistedInject constructor(
             val location = if (estimateDate) null
                 else locationService.lastLocation?.let { LatLng(it.latitude, it.longitude) }
             val previousFrame = frameRepository.getFrame(previousFrameId)
-            val now = ZonedDateTime.now()
-            val date = if (estimateDate && previousFrame != null)
-                previousFrame.date.plusMinutes(5)
-            else now.toLocalDateTime()
+            val dateEstimate = estimateFrameDateTime(
+                frameCount,
+                rollFrames,
+                useCurrentDateTimeForAppend = useCurrentDateTimeForAppend
+            )
+            _dateEstimateNeedsReview.value = dateEstimate.needsReview
+            _shiftsExistingFrames.value = rollFrames.any { it.count >= frameCount }
             if (previousFrame != null) {
                 Frame(
                     rollId = previousFrame.rollId,
                     count = frameCount,
-                    date = date,
-                    timeZoneId = if (estimateDate) previousFrame.timeZoneId else now.zone.id,
-                    utcOffsetSeconds = if (estimateDate) previousFrame.utcOffsetSeconds else now.offset.totalSeconds,
+                    date = dateEstimate.date,
+                    timeZoneId = dateEstimate.timeZoneId,
+                    utcOffsetSeconds = dateEstimate.utcOffsetSeconds,
                     noOfExposures = noOfExposures,
                     location = location,
                     lens = previousFrame.lens,
@@ -150,20 +268,19 @@ class FrameViewModel @AssistedInject constructor(
                     filters = previousFrame.filters,
                     focalLength = previousFrame.focalLength,
                     lightSource = previousFrame.lightSource
-                ).withDate(date)
+                ).withDate(dateEstimate.date)
             } else {
                 Frame(
                     rollId = rollId,
                     count = frameCount,
-                    date = date,
-                    timeZoneId = now.zone.id,
-                    utcOffsetSeconds = now.offset.totalSeconds,
+                    date = dateEstimate.date,
+                    timeZoneId = dateEstimate.timeZoneId,
+                    utcOffsetSeconds = dateEstimate.utcOffsetSeconds,
                     noOfExposures = noOfExposures,
                     location = location
                 )
             }
         }
-        roll = rollRepository.getRoll(rollId) ?: Roll()
         _frame = MutableStateFlow(frame)
         val lens = roll.camera?.lens ?: frame.lens
         _lens = MutableStateFlow(lens)
@@ -212,10 +329,52 @@ class FrameViewModel @AssistedInject constructor(
         ?: Camera.defaultExposureCompValues(context).toList()
 
     fun setCount(value: Int) {
-        _frame.value = _frame.value.copy(count = value)
+        val current = _frame.value
+        if (existingFrame == null) {
+            _shiftsExistingFrames.value = rollFrames.any { it.count >= value }
+            var updated = current.copy(count = value)
+            if (!dateWasManuallyChanged) {
+                val dateEstimate = estimateFrameDateTime(
+                    value,
+                    rollFrames,
+                    useCurrentDateTimeForAppend = useCurrentDateTimeForAppend
+                )
+                _dateEstimateNeedsReview.value = dateEstimate.needsReview
+                updated = updated.copy(
+                    date = dateEstimate.date,
+                    timeZoneId = dateEstimate.timeZoneId,
+                    utcOffsetSeconds = dateEstimate.utcOffsetSeconds
+                )
+            }
+            _frame.value = updated.withInheritedFrameDetails(value, current)
+        } else {
+            _frame.value = current.copy(count = value)
+        }
+    }
+
+    private fun Frame.withInheritedFrameDetails(count: Int, currentFrame: Frame): Frame {
+        val previousFrame = rollFrames
+            .filter { it.count < count }
+            .maxByOrNull(Frame::count)
+        val updated = copy(
+            lens = if (lensWasManuallyChanged) currentFrame.lens else previousFrame?.lens,
+            shutter = if (shutterWasManuallyChanged) currentFrame.shutter else previousFrame?.shutter,
+            aperture = if (apertureWasManuallyChanged) currentFrame.aperture else previousFrame?.aperture,
+            filters = if (filtersWereManuallyChanged) currentFrame.filters else previousFrame?.filters.orEmpty(),
+            focalLength = if (focalLengthWasManuallyChanged) currentFrame.focalLength else previousFrame?.focalLength ?: 0,
+            lightSource = if (lightSourceWasManuallyChanged) currentFrame.lightSource else previousFrame?.lightSource ?: LightSource.Unknown
+        )
+        if (!lensWasManuallyChanged) {
+            _lens.value = roll.camera?.lens ?: previousFrame?.lens
+            _filters.value = getFilters(_lens.value)
+            _apertureValues.value = getApertureValues(_lens.value)
+        }
+        return updated
     }
 
     fun setDate(value: LocalDateTime) {
+        dateWasManuallyChanged = true
+        _dateEstimateNeedsReview.value = false
         _frame.value = _frame.value.withDate(value)
     }
 
@@ -224,11 +383,13 @@ class FrameViewModel @AssistedInject constructor(
     }
 
     fun setShutter(value: String?) {
+        shutterWasManuallyChanged = true
         _frame.value = _frame.value.copy(shutter = value?.toShutterSpeedOrNull())
     }
 
     fun setAperture(value: String?) {
         if (value == null || value.toDoubleOrNull() != null) {
+            apertureWasManuallyChanged = true
             val actualValue = value?.replace(
                 regex = "[^\\d.]".toRegex(),
                 replacement = ""
@@ -253,6 +414,7 @@ class FrameViewModel @AssistedInject constructor(
     }
 
     fun setLightSource(value: LightSource) {
+        lightSourceWasManuallyChanged = true
         _frame.value = _frame.value.copy(lightSource = value)
     }
 
@@ -270,6 +432,10 @@ class FrameViewModel @AssistedInject constructor(
     }
 
     fun setLens(value: Lens?) {
+        lensWasManuallyChanged = true
+        filtersWereManuallyChanged = true
+        apertureWasManuallyChanged = true
+        focalLengthWasManuallyChanged = true
         val frame = _frame.value
         val filters = getFilters(value)
         val apertureValues = getApertureValues(value)
@@ -305,10 +471,12 @@ class FrameViewModel @AssistedInject constructor(
     }
 
     fun setFilters(value: List<Filter>) {
+        filtersWereManuallyChanged = true
         _frame.value = _frame.value.copy(filters = value)
     }
 
     fun setFocalLength(value: Int) {
+        focalLengthWasManuallyChanged = true
         _frame.value = _frame.value.copy(focalLength = value)
     }
 

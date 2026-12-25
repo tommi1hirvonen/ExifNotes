@@ -137,6 +137,7 @@
     <string name="DatabaseCopiedSuccessfully">Database copied successfully</string>
     <string name="DatabaseImported">Database imported successfully</string>
     <string name="Date">Date</string>
+    <string name="DateTimeEstimateNeedsReview">Could not estimate a reliable time between neighboring frames. Please check this value.</string>
     <string name="Daylight">Daylight</string>
     <string name="Decline">Decline</string>
     <string name="DefaultFormat">Default format</string>
@@ -225,6 +226,11 @@
     <string name="FocalLengthValuesZeroOrGreater">Focal length values must be zero or greater</string>
     <string name="Format">Format</string>
     <string name="FrameCount">Frame count</string>
+    <string name="FrameActions">Frame actions</string>
+    <string name="FramesAtOrAboveWillBeShifted">Frames at this number and above will be renumbered.</string>
+    <string name="InsertAtFrameNumber">Insert at frame number</string>
+    <string name="InsertFrameBefore">Insert frame before #%1$d</string>
+    <string name="InsertFrameAfter">Insert frame after #%1$d</string>
     <string name="From">From</string>
     <string name="FullStop">1 stop</string>
     <string name="GPSNotEnabled">You have location updates enabled in the app\'s settings, but GPS is disabled in system settings.\n\nDo you want to go to system settings to enable GPS?</string>

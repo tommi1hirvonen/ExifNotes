@@ -123,14 +123,15 @@ fun App(onFinish: () -> Unit) {
                     onEditRoll = {
                         navController.navigate(route = FramesRollEdit(rollId = frames.rollId))
                     },
-                    onEditFrame = { frame, previousFrame, frameCount, estimateDate ->
+                    onEditFrame = { request ->
                         val route = FrameEdit(
                             rollId = frames.rollId,
-                            frameId = frame?.id ?: -1,
-                            previousFrameId = previousFrame?.id ?: -1,
-                            frameCount = frameCount,
-                            insert = frame == null,
-                            estimateDate = estimateDate
+                            frameId = request.frame?.id ?: -1,
+                            previousFrameId = request.previousFrame?.id ?: -1,
+                            frameCount = request.frameCount,
+                            insert = request.frame == null,
+                            estimateDate = request.estimateDate,
+                            useCurrentDateTimeForAppend = request.useCurrentDateTimeForAppend
                         )
                         navController.navigate(route = route)
                     },
@@ -153,6 +154,7 @@ fun App(onFinish: () -> Unit) {
                     previousFrameId = frameEdit.previousFrameId,
                     frameCount = frameEdit.frameCount,
                     estimateDate = frameEdit.estimateDate,
+                    useCurrentDateTimeForAppend = frameEdit.useCurrentDateTimeForAppend,
                     onNavigateUp = { navController.navigateUp() },
                     onNavigateToLocationPick = { navController.navigate(route = LocationPick) },
                     onNavigateToFilterEdit = {
@@ -483,7 +485,9 @@ private data class FramesRollEdit(val rollId: Long)
 @Serializable
 private data class FrameEdit(
     val rollId: Long, val frameId: Long, val previousFrameId: Long, val frameCount: Int,
-    val insert: Boolean = false, val estimateDate: Boolean = false
+    val insert: Boolean = false,
+    val estimateDate: Boolean = false,
+    val useCurrentDateTimeForAppend: Boolean = false
 )
 
 @Serializable

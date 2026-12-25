@@ -92,7 +92,6 @@ class MainActivitySmokeTest {
     fun createRollOpenFramesAndAddFrame() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val nameLabel = context.getString(R.string.Name)
-        val okText = context.getString(R.string.OK)
         val saveText = context.getString(R.string.Save)
         val rollName = "Smoke Roll ${System.currentTimeMillis()}"
         createdRollNames += rollName
@@ -115,11 +114,6 @@ class MainActivitySmokeTest {
             composeRule.onAllNodes(hasTestTag("frames_fab")).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("frames_fab").assertIsDisplayed().performClick()
-
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText(okText).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText(okText).performClick()
 
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText(saveText).fetchSemanticsNodes().isNotEmpty()

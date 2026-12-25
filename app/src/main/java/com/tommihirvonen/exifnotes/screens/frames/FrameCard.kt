@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,13 +46,23 @@ import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.ShutterSpeed
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +71,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -72,6 +85,32 @@ import com.tommihirvonen.exifnotes.core.entities.utcOffset
 import com.tommihirvonen.exifnotes.core.sortableDateTime
 import com.tommihirvonen.exifnotes.util.darken
 import java.time.LocalDateTime
+
+@Composable
+private fun FrameCardMenuItems(
+    frameCount: Int,
+    onEdit: () -> Unit,
+    onInsertAfter: () -> Unit,
+    onInsertBefore: () -> Unit,
+    onDelete: () -> Unit
+) {
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.Edit)) },
+        onClick = onEdit
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.InsertFrameAfter, frameCount)) },
+        onClick = onInsertAfter
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.InsertFrameBefore, frameCount)) },
+        onClick = onInsertBefore
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.Delete)) },
+        onClick = onDelete
+    )
+}
 
 @Preview
 @Composable
@@ -117,15 +156,63 @@ private fun FrameCardPreview() {
     )
 }
 
+@Preview
+@Composable
+private fun FrameCardMenuExpandedPreview() {
+    val lens = Lens(make = "Canon", model = "FD 28mm f/2.8")
+    val frame = Frame(
+        rollId = 0,
+        count = 1,
+        date = LocalDateTime.of(2024, 1, 1, 14, 30),
+        timeZoneId = "America/Los_Angeles",
+        shutter = "1/250",
+        aperture = "2.8",
+        lens = lens,
+        note = "This is a test note"
+    )
+    Box(modifier = Modifier.width(500.dp)) {
+        FrameCard(
+            frame = frame,
+            selected = false,
+            onClick = {},
+            onLongClick = {}
+        )
+        Surface(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 40.dp, end = 28.dp)
+                .width(240.dp),
+            shape = MaterialTheme.shapes.extraSmall,
+            shadowElevation = 8.dp
+        ) {
+            Column {
+                FrameCardMenuItems(
+                    frameCount = frame.count,
+                    onEdit = {},
+                    onInsertAfter = {},
+                    onInsertBefore = {},
+                    onDelete = {}
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FrameCard(
     modifier: Modifier = Modifier,
     frame: Frame,
     selected: Boolean,
+    onEdit: () -> Unit = {},
+    onInsertBefore: () -> Unit = {},
+    onInsertAfter: () -> Unit = {},
+    onDelete: () -> Unit = {},
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val cardColor by animateColorAsState(
         targetValue = if (selected)
@@ -161,7 +248,7 @@ fun FrameCard(
             colors = CardDefaults.cardColors(containerColor = cardColor)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(end = 10.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 Box(
@@ -183,7 +270,7 @@ fun FrameCard(
                 }
 
                 val style = MaterialTheme.typography.bodyMedium
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Row(
                         horizontalArrangement = Arrangement.SpaceAround
                     ) {
@@ -264,6 +351,65 @@ fun FrameCard(
                 }
             }
         }
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 6.dp)
+        ) {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(
+                    imageVector = Icons.Outlined.MoreVert,
+                    contentDescription = stringResource(R.string.FrameActions)
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                FrameCardMenuItems(
+                    frameCount = frame.count,
+                    onEdit = {
+                        menuExpanded = false
+                        onEdit()
+                    },
+                    onInsertAfter = {
+                        menuExpanded = false
+                        onInsertAfter()
+                    },
+                    onInsertBefore = {
+                        menuExpanded = false
+                        onInsertBefore()
+                    },
+                    onDelete = {
+                        menuExpanded = false
+                        showDeleteConfirmDialog = true
+                    }
+                )
+            }
+        }
+        if (showDeleteConfirmDialog) {
+            AlertDialog(
+                title = {
+                    Text(pluralStringResource(R.plurals.ConfirmFramesDelete, 1, 1))
+                },
+                onDismissRequest = { showDeleteConfirmDialog = false },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                        Text(stringResource(R.string.Cancel))
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showDeleteConfirmDialog = false
+                            onDelete()
+                        }
+                    ) {
+                        Text(stringResource(R.string.OK))
+                    }
+                }
+            )
+        }
         Box(modifier = Modifier
             .align(Alignment.TopStart)
             .padding(horizontal = 59.dp)
@@ -298,6 +444,7 @@ fun FrameCard(
                     }
                 }
             }
+
         }
     }
 }

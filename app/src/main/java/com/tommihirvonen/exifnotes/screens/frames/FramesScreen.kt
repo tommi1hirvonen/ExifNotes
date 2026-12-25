@@ -19,7 +19,6 @@
 package com.tommihirvonen.exifnotes.screens.frames
 
 import android.text.format.DateFormat
-import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -97,12 +96,20 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.LocalDateTime
 
+data class FrameEditRequest(
+    val frame: Frame? = null,
+    val previousFrame: Frame? = null,
+    val frameCount: Int = 0,
+    val estimateDate: Boolean = false,
+    val useCurrentDateTimeForAppend: Boolean = false
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FramesScreen(
     rollId: Long,
     onEditRoll: (Roll) -> Unit,
-    onEditFrame: (Frame?, Frame?, Int, Boolean) -> Unit,
+    onEditFrame: (FrameEditRequest) -> Unit,
     onNavigateToMap: (Roll) -> Unit,
     onNavigateToLocationPick: () -> Unit,
     mainViewModel: MainViewModel,
@@ -124,7 +131,6 @@ fun FramesScreen(
     var exportOptions by remember { mutableStateOf(emptyList<RollExportOptionData>()) }
     var showBatchEditDialog by remember { mutableStateOf(false) }
     var showCopyDialog by remember { mutableStateOf(false) }
-    var showAddFrameDialog by remember { mutableStateOf(false) }
 
     val exportSuccessText = stringResource(R.string.ExportedFilesSuccessfully)
     val exportFailureText = stringResource(R.string.ErrorExporting)
@@ -147,9 +153,48 @@ fun FramesScreen(
         selectedFrames = selectedFrames.value,
         sortMode = sortMode.value,
         onFrameClick = { frame ->
-            onEditFrame(frame, null, 0, false)
+            onEditFrame(FrameEditRequest(frame = frame))
         },
-        onFabClick = { showAddFrameDialog = true },
+        onFabClick = {
+            val frames = (framesLoadState.value as? LoadState.Success)?.data.orEmpty()
+            val frameCount = frames.maxOfOrNull(Frame::count)?.plus(1) ?: 1
+            val previousFrame = frames.maxByOrNull(Frame::count)
+            onEditFrame(
+                FrameEditRequest(
+                    previousFrame = previousFrame,
+                    frameCount = frameCount,
+                    useCurrentDateTimeForAppend = true
+                )
+            )
+        },
+        onInsertFrameBefore = { frame ->
+            val frames = (framesLoadState.value as? LoadState.Success)?.data.orEmpty()
+            val previousFrame = frames
+                .filter { it.count < frame.count }
+                .maxByOrNull(Frame::count)
+            onEditFrame(
+                FrameEditRequest(
+                    previousFrame = previousFrame,
+                    frameCount = frame.count,
+                    estimateDate = frames.any { it.count >= frame.count }
+                )
+            )
+        },
+        onInsertFrameAfter = { frame ->
+            val frames = (framesLoadState.value as? LoadState.Success)?.data.orEmpty()
+            val frameCount = frame.count + 1
+            onEditFrame(
+                FrameEditRequest(
+                    previousFrame = frame,
+                    frameCount = frameCount,
+                    estimateDate = frames.any { it.count >= frameCount },
+                    useCurrentDateTimeForAppend = frames.none { it.count > frame.count }
+                )
+            )
+        },
+        onDeleteFrame = { frame ->
+            framesViewModel.deleteFrames(listOf(frame))
+        },
         toggleFrameSelection = framesViewModel::toggleFrameSelection,
         toggleFrameSelectionAll = framesViewModel::toggleFrameSelectionAll,
         toggleFrameSelectionNone = framesViewModel::toggleFrameSelectionNone,
@@ -179,21 +224,6 @@ fun FramesScreen(
         onNavigateUp = onNavigateUp,
         snackbarHostState = snackbarHostState
     )
-    if (showAddFrameDialog) {
-        val frames = (framesLoadState.value as? LoadState.Success)?.data.orEmpty()
-        FrameCountsDialog(
-            initialValue = (frames.maxOfOrNull(Frame::count)?.plus(1) ?: 1).toString(),
-            label = R.string.FrameCount,
-            onDismiss = { showAddFrameDialog = false },
-            onConfirm = { count ->
-                showAddFrameDialog = false
-                onEditFrame(
-                    null, frames.filter { it.count < count }.maxByOrNull(Frame::count),
-                    count, frames.any { it.count >= count }
-                )
-            }
-        )
-    }
     if (showLabels) {
         val initialItems = labels.value.associateWith { label ->
             roll.value.labels.any { it.id == label.id }
@@ -555,6 +585,9 @@ internal fun FramesContent(
     sortMode: FrameSortMode,
     onFrameClick: (Frame) -> Unit,
     onFabClick: () -> Unit,
+    onInsertFrameBefore: (Frame) -> Unit = {},
+    onInsertFrameAfter: (Frame) -> Unit = {},
+    onDeleteFrame: (Frame) -> Unit = {},
     toggleFrameSelection: (Frame) -> Unit,
     toggleFrameSelectionAll: () -> Unit,
     toggleFrameSelectionNone: () -> Unit,
@@ -661,6 +694,10 @@ internal fun FramesContent(
                             .animateItem(),
                         frame = frame,
                         selected = selectedFrames.any { it.id == frame.id },
+                        onEdit = { onFrameClick(frame) },
+                        onInsertBefore = { onInsertFrameBefore(frame) },
+                        onInsertAfter = { onInsertFrameAfter(frame) },
+                        onDelete = { onDeleteFrame(frame) },
                         onClick = {
                             if (actionModeEnabled) {
                                 toggleFrameSelection(frame)
@@ -735,11 +772,9 @@ fun FocalLengthDialog(
 @Composable
 fun FrameCountsDialog(
     onDismiss: () -> Unit = {},
-    onConfirm: (Int) -> Unit = {},
-    initialValue: String = "",
-    @StringRes label: Int = R.string.EditFrameCountsBy
+    onConfirm: (Int) -> Unit = {}
 ) {
-    var value by remember { mutableStateOf(initialValue) }
+    var value by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         dismissButton = {
@@ -764,7 +799,7 @@ fun FrameCountsDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(stringResource(label))
+                Text(stringResource(R.string.EditFrameCountsBy))
                 Spacer(modifier = Modifier.height(16.dp))
                 TextField(
                     modifier = Modifier.width(100.dp),

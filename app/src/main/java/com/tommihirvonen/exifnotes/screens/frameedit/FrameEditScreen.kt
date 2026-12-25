@@ -142,6 +142,7 @@ fun FrameEditScreen(
     previousFrameId: Long = -1,
     frameCount: Int = -1,
     estimateDate: Boolean = false,
+    useCurrentDateTimeForAppend: Boolean = false,
     onNavigateUp: () -> Unit,
     onNavigateToLocationPick: () -> Unit,
     onNavigateToFilterEdit: () -> Unit,
@@ -155,6 +156,7 @@ fun FrameEditScreen(
         previousFrameId = previousFrameId,
         frameCount = frameCount,
         estimateDate = estimateDate,
+        useCurrentDateTimeForAppend = useCurrentDateTimeForAppend,
         onNavigateUp = onNavigateUp,
         onNavigateToLocationPick = onNavigateToLocationPick,
         onAddFilter = onNavigateToFilterEdit,
@@ -174,6 +176,7 @@ private fun FrameEditScreen(
     previousFrameId: Long,
     frameCount: Int,
     estimateDate: Boolean,
+    useCurrentDateTimeForAppend: Boolean,
     onNavigateUp: () -> Unit,
     onAddFilter: () -> Unit,
     onAddAccessory: () -> Unit,
@@ -181,7 +184,14 @@ private fun FrameEditScreen(
     onNavigateToLocationPick: () -> Unit,
     onSubmit: (Frame) -> Unit,
     frameViewModel: FrameViewModel = hiltViewModel { factory: FrameViewModel.Factory ->
-        factory.create(rollId, frameId, previousFrameId, frameCount, estimateDate)
+        factory.create(
+            rollId,
+            frameId,
+            previousFrameId,
+            frameCount,
+            estimateDate,
+            useCurrentDateTimeForAppend
+        )
     }
 ) {
     val frame = frameViewModel.frame.collectAsState()
@@ -194,9 +204,13 @@ private fun FrameEditScreen(
     val pictureBitmap = frameViewModel.pictureBitmap.collectAsState()
     val pictureRotation = frameViewModel.pictureRotation.collectAsState()
     val snackbarMessage = frameViewModel.snackbarMessage.collectAsState()
+    val dateEstimateNeedsReview = frameViewModel.dateEstimateNeedsReview.collectAsState()
+    val shiftsExistingFrames = frameViewModel.shiftsExistingFrames.collectAsState()
     FrameEditContent(
         roll = frameViewModel.roll,
         frame = frame.value,
+        shiftsExistingFrames = shiftsExistingFrames.value,
+        dateEstimateNeedsReview = dateEstimateNeedsReview.value,
         lens = lens.value,
         apertureValues = apertureValues.value,
         shutterValues = frameViewModel.shutterValues,
@@ -295,6 +309,8 @@ private fun FrameEditContentPreview() {
 internal fun FrameEditContent(
     roll: Roll,
     frame: Frame,
+    shiftsExistingFrames: Boolean = false,
+    dateEstimateNeedsReview: Boolean = false,
     lens: Lens?,
     apertureValues: List<String>,
     shutterValues: List<String>,
@@ -428,7 +444,9 @@ internal fun FrameEditContent(
             ) {
                 Column(modifier = Modifier.padding(top = 16.dp)) {
                     Text(
-                        text = stringResource(R.string.FrameCount),
+                        text = stringResource(
+                            if (shiftsExistingFrames) R.string.InsertAtFrameNumber else R.string.FrameCount
+                        ),
                         style = MaterialTheme.typography.bodySmall
                     )
                     ExposedDropdownMenuBox(
@@ -460,6 +478,13 @@ internal fun FrameEditContent(
                             }
                         }
                     }
+                    if (shiftsExistingFrames) {
+                        Text(
+                            text = stringResource(R.string.FramesAtOrAboveWillBeShifted),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 Row(modifier = Modifier.padding(top = 16.dp)) {
                     Text(
@@ -473,6 +498,14 @@ internal fun FrameEditContent(
                     DateTimeButtonCombo(
                         dateTime = frame.date,
                         onDateTimeSet = onDateChange
+                    )
+                }
+                if (dateEstimateNeedsReview) {
+                    Text(
+                        modifier = Modifier.padding(top = 4.dp),
+                        text = stringResource(R.string.DateTimeEstimateNeedsReview),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
                 Text(
