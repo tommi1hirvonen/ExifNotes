@@ -106,6 +106,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -291,7 +292,7 @@ private fun FrameEditContentPreview() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FrameEditContent(
+internal fun FrameEditContent(
     roll: Roll,
     frame: Frame,
     lens: Lens?,
@@ -535,7 +536,10 @@ private fun FrameEditContent(
                     Box(
                         modifier = Modifier.padding(vertical = 4.dp, horizontal = 8.dp)
                     ) {
-                        FilledTonalIconButton(onClick = { showCustomApertureDialog = true }) {
+                        FilledTonalIconButton(
+                            onClick = { showCustomApertureDialog = true },
+                            modifier = Modifier.testTag("edit_aperture_button")
+                        ) {
                             Icon(Icons.Outlined.Edit, "")
                         }
                     }
@@ -589,7 +593,10 @@ private fun FrameEditContent(
                     Box(
                         modifier = Modifier.padding(vertical = 4.dp, horizontal = 8.dp)
                     ) {
-                        FilledTonalIconButton(onClick = { showCustomShutterDialog = true }) {
+                        FilledTonalIconButton(
+                            onClick = { showCustomShutterDialog = true },
+                            modifier = Modifier.testTag("edit_shutter_button")
+                        ) {
                             Icon(Icons.Outlined.Edit, "")
                         }
                     }
@@ -1161,7 +1168,9 @@ fun CustomApertureDialog(
                 Text(stringResource(R.string.EnterCustomerApertureValue))
                 Spacer(modifier = Modifier.height(16.dp))
                 TextField(
-                    modifier = Modifier.width(100.dp),
+                    modifier = Modifier
+                        .width(100.dp)
+                        .testTag("custom_aperture_input"),
                     value = value,
                     onValueChange = {
                         value = if (it.isEmpty()) {
@@ -1216,7 +1225,9 @@ private fun CustomShutterDialog(
                 Text(stringResource(R.string.EnterCustomShutterSpeedValue))
                 Spacer(modifier = Modifier.height(16.dp))
                 TextField(
-                    modifier = Modifier.width(100.dp),
+                    modifier = Modifier
+                        .width(100.dp)
+                        .testTag("custom_shutter_input"),
                     value = value,
                     onValueChange = { value = it }
                 )
