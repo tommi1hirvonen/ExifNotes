@@ -10,7 +10,6 @@
 
 package com.tommihirvonen.exifnotes.screens
 
-import android.os.Looper
 import com.tommihirvonen.exifnotes.core.entities.Frame
 import com.tommihirvonen.exifnotes.core.entities.Label
 import com.tommihirvonen.exifnotes.core.entities.Roll
@@ -33,7 +32,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -106,6 +104,7 @@ class MainViewModelTest {
             MainViewModel(application, fixture.rollRepository, fixture.labelRepository, eventBus)
         )
         awaitCondition { viewModel.rolls.value is LoadState.Success }
+        awaitCondition { viewModel.rollCounts.value.active == 1 }
 
         viewModel.submitRoll(Roll(name = "New", date = date(2024, 5, 1)))
         val added = successRolls(viewModel).single { it.name == "New" }

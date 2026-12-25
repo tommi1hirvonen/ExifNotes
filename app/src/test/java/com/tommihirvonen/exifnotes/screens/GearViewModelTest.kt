@@ -10,8 +10,6 @@
 
 package com.tommihirvonen.exifnotes.screens
 
-import android.os.Looper
-import com.tommihirvonen.exifnotes.core.entities.AttachmentType
 import com.tommihirvonen.exifnotes.core.entities.Camera
 import com.tommihirvonen.exifnotes.core.entities.FilmProcess
 import com.tommihirvonen.exifnotes.core.entities.FilmStock
@@ -35,7 +33,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -71,7 +68,11 @@ class GearViewModelTest {
             fixture.lensFilterRepository
         ))
 
-        awaitCondition { viewModel.cameras.value is LoadState.Success && viewModel.lenses.value.size == 1 }
+        awaitCondition {
+            viewModel.cameras.value is LoadState.Success &&
+                viewModel.lenses.value.size == 1 &&
+                viewModel.filters.value.size == 1
+        }
         assertEquals(listOf(camera.id), successCameras(viewModel).map(Camera::id))
         assertEquals(listOf(lens.id), viewModel.lenses.value.map(Lens::id))
         assertEquals(listOf(filter.id), viewModel.filters.value.map(Filter::id))
