@@ -236,4 +236,37 @@ class FrameRepositoryTest {
 
         assertEquals(setOf("first.jpg", "third.jpg"), testFixture.frameRepository.complementaryPictureFilenames.toSet())
     }
+
+    @Test
+    fun bulb_shutter_exposure_comp_and_all_light_sources_round_trip() {
+        val testFixture = DatabaseTestFixture(context)
+        fixture = testFixture
+        val roll = testFixture.rollRepository.addRoll(TestEntities.roll())
+
+        val bulbFrame = testFixture.frameRepository.addFrame(
+            TestEntities.frame(
+                rollId = roll.id,
+                count = 1,
+                shutter = "B",
+                exposureComp = "-2/3"
+            )
+        )
+        val loadedBulb = testFixture.frameRepository.getFrame(bulbFrame.id)
+        assertEquals("B", loadedBulb?.shutter)
+        assertEquals("-2/3", loadedBulb?.exposureComp)
+
+        LightSource.entries.forEachIndexed { index, lightSource ->
+            val added = testFixture.frameRepository.addFrame(
+                TestEntities.frame(
+                    rollId = roll.id,
+                    count = index + 2,
+                    shutter = "1/60",
+                    exposureComp = "0"
+                ).copy(lightSource = lightSource)
+            )
+            val loaded = testFixture.frameRepository.getFrame(added.id)
+            assertEquals(lightSource, loaded?.lightSource)
+            assertEquals("0", loaded?.exposureComp)
+        }
+    }
 }

@@ -128,4 +128,21 @@ class LensRepositoryTest {
         assertNull(testFixture.frameRepository.getFrame(frame.id)?.lens)
         assertTrue(testFixture.filterRepository.getLinkedFilters(fixedLens).isEmpty())
     }
+
+    @Test
+    fun all_aperture_increment_modes_round_trip() {
+        val testFixture = DatabaseTestFixture(context)
+        fixture = testFixture
+
+        for (increment in Increment.entries) {
+            val added = testFixture.lensRepository.addLens(
+                TestEntities.lens(
+                    make = "Increment Test",
+                    model = increment.name,
+                    apertureIncrements = increment
+                )
+            )
+            assertEquals(increment, testFixture.lensRepository.getLens(added.id)?.apertureIncrements)
+        }
+    }
 }

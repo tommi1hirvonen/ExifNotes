@@ -82,6 +82,38 @@ class FilterRepositoryTest {
     }
 
     @Test
+    fun all_attachment_types_round_trip_type_and_factor() {
+        val testFixture = DatabaseTestFixture(context)
+        fixture = testFixture
+        val samples = mapOf(
+            AttachmentType.Filter to TestEntities.filter(make = "Hoya", model = "Red 25A", factor = 1.0),
+            AttachmentType.Accessory to TestEntities.accessory(make = "Nikon", model = "HN-3 Hood", factor = 1.0),
+            AttachmentType.Teleconverter to TestEntities.teleconverter(make = "Nikon", model = "TC-14E", factor = 1.4),
+            AttachmentType.FocalReducer to TestEntities.focalReducer(make = "Metabones", model = "Speed Booster", factor = 0.71),
+            AttachmentType.ExtensionTube to TestEntities.extensionTube(make = "Kenko", model = "20mm Tube", extensionMillimeters = 20.0)
+        )
+        assertEquals(AttachmentType.entries.toSet(), samples.keys)
+
+        val addedByType = samples.mapValues { (_, sample) ->
+            testFixture.filterRepository.addFilter(sample)
+        }
+
+        for ((type, added) in addedByType) {
+            val loaded = testFixture.filterRepository.getFilter(added.id)
+            assertEquals(type, loaded?.type)
+            assertEquals(added.factor, loaded?.factor!!, 0.0)
+            assertEquals(type != AttachmentType.Filter, loaded.isAccessory)
+        }
+
+        val allLoaded = testFixture.filterRepository.filters.associateBy { it.id }
+        for ((type, added) in addedByType) {
+            val fromList = allLoaded[added.id]
+            assertEquals(type, fromList?.type)
+            assertEquals(added.factor, fromList?.factor!!, 0.0)
+        }
+    }
+
+    @Test
     fun filter_use_checks_and_delete_clean_up_frame_filter_links() {
         val testFixture = DatabaseTestFixture(context)
         fixture = testFixture

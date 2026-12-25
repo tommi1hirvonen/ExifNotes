@@ -98,6 +98,12 @@ internal object TestEntities {
         factor: Double = 1.0
     ) = Filter(id = id, make = make, model = model, type = type, factor = factor)
 
+    fun accessory(
+        make: String? = "Test Accessory Co.",
+        model: String? = "Lens Hood",
+        factor: Double = 1.0
+    ) = filter(make = make, model = model, type = AttachmentType.Accessory, factor = factor)
+
     fun teleconverter(
         make: String? = "Test Optics Co.",
         model: String? = "2x Teleconverter",

@@ -98,4 +98,24 @@ class FilmStockRepositoryTest {
         assertNull(testFixture.rollRepository.getRoll(roll.id)?.filmStock)
         assertEquals(0, testFixture.filmStockRepository.deleteFilmStock(filmStock))
     }
+
+    @Test
+    fun all_film_types_and_processes_round_trip() {
+        val testFixture = DatabaseTestFixture(context)
+        fixture = testFixture
+
+        for (type in FilmType.entries) {
+            val added = testFixture.filmStockRepository.addFilmStock(
+                TestEntities.filmStock(make = "Type Test", model = type.name, type = type)
+            )
+            assertEquals(type, testFixture.filmStockRepository.getFilmStock(added.id)?.type)
+        }
+
+        for (process in FilmProcess.entries) {
+            val added = testFixture.filmStockRepository.addFilmStock(
+                TestEntities.filmStock(make = "Process Test", model = process.name, process = process)
+            )
+            assertEquals(process, testFixture.filmStockRepository.getFilmStock(added.id)?.process)
+        }
+    }
 }

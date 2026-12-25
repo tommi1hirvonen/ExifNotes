@@ -3,6 +3,7 @@ package com.tommihirvonen.exifnotes.database.repositories
 import android.content.Context
 import com.tommihirvonen.exifnotes.core.entities.Format
 import com.tommihirvonen.exifnotes.core.entities.Increment
+import com.tommihirvonen.exifnotes.core.entities.PartialIncrement
 import com.tommihirvonen.exifnotes.database.fixtures.DatabaseTestFixture
 import com.tommihirvonen.exifnotes.database.fixtures.TestEntities
 import org.junit.After
@@ -103,10 +104,89 @@ class CameraRepositoryTest {
         val withLens = camera.copy(lens = TestEntities.lens(id = 0, make = camera.make, model = camera.model))
         val updated = testFixture.cameraRepository.updateCamera(withLens)
         assertEquals(1, updated.first)
-        assertTrue((updated.second.lens?.id ?: 0L) > 0L)
+        val fixedLensId = updated.second.lens?.id ?: 0L
+        assertTrue(fixedLensId > 0L)
+        assertEquals(fixedLensId, testFixture.cameraRepository.getCamera(camera.id)?.lens?.id)
+        assertNull(testFixture.lensRepository.lenses.find { it.id == fixedLensId })
 
         testFixture.rollRepository.addRoll(TestEntities.roll(camera = updated.second))
         assertTrue(testFixture.cameraRepository.isCameraBeingUsed(camera))
+    }
+
+    @Test
+    fun converting_interchangeable_camera_to_fixed_lens_removes_links_without_deleting_lenses() {
+        val testFixture = DatabaseTestFixture(context)
+        fixture = testFixture
+        val camera = testFixture.cameraRepository.addCamera(TestEntities.camera(make = "Nikon", model = "FM2"))
+        val lensA = testFixture.lensRepository.addLens(TestEntities.lens(make = "Nikon", model = "50mm f/1.4"))
+        val lensB = testFixture.lensRepository.addLens(TestEntities.lens(make = "Nikon", model = "28mm f/2.8"))
+        testFixture.cameraLensRepository.addCameraLensLink(camera, lensA)
+        testFixture.cameraLensRepository.addCameraLensLink(camera, lensB)
+
+        val loaded = testFixture.cameraRepository.getCamera(camera.id)!!
+        assertEquals(setOf(lensA.id, lensB.id), loaded.lensIds)
+
+        val converted = testFixture.cameraRepository.updateCamera(
+            loaded.copy(lens = TestEntities.lens(id = 0, make = camera.make, model = camera.model))
+        )
+        assertEquals(1, converted.first)
+        val fixedLensId = converted.second.lens!!.id
+        assertTrue(converted.second.lensIds.isEmpty())
+
+        val reloaded = testFixture.cameraRepository.getCamera(camera.id)!!
+        assertEquals(fixedLensId, reloaded.lens?.id)
+        assertTrue(reloaded.lensIds.isEmpty())
+        assertTrue(testFixture.cameraRepository.getLinkedLenses(reloaded).isEmpty())
+
+        // The previously linked interchangeable lenses must remain intact, only unlinked.
+        val reloadedLensA = testFixture.lensRepository.getLens(lensA.id)
+        val reloadedLensB = testFixture.lensRepository.getLens(lensB.id)
+        assertTrue(reloadedLensA != null && reloadedLensA.cameraIds.isEmpty())
+        assertTrue(reloadedLensB != null && reloadedLensB.cameraIds.isEmpty())
+        assertEquals(
+            setOf(lensA.id, lensB.id),
+            testFixture.lensRepository.lenses.map { it.id }.toSet()
+        )
+        assertNull(testFixture.lensRepository.lenses.find { it.id == fixedLensId })
+    }
+
+    @Test
+    fun converting_fixed_lens_camera_to_interchangeable_clears_frame_lens_references() {
+        val testFixture = DatabaseTestFixture(context)
+        fixture = testFixture
+        val fixedCamera = testFixture.cameraRepository.addCamera(TestEntities.fixedLensCamera())
+        val fixedLens = fixedCamera.lens!!
+        val roll = testFixture.rollRepository.addRoll(TestEntities.roll(camera = fixedCamera))
+        val frame = testFixture.frameRepository.addFrame(TestEntities.frame(rollId = roll.id, lens = fixedLens))
+
+        val converted = testFixture.cameraRepository.updateCamera(fixedCamera.copy(lens = null))
+        assertEquals(1, converted.first)
+        assertNull(converted.second.lens)
+        assertNull(testFixture.cameraRepository.getCamera(fixedCamera.id)?.lens)
+        assertNull(testFixture.lensRepository.getLens(fixedLens.id))
+        assertNull(testFixture.frameRepository.getFrame(frame.id)?.lens)
+    }
+
+    @Test
+    fun all_formats_and_increment_modes_round_trip() {
+        val testFixture = DatabaseTestFixture(context)
+        fixture = testFixture
+
+        for (format in Format.entries) {
+            val added = testFixture.cameraRepository.addCamera(
+                TestEntities.camera(
+                    make = "Format Test",
+                    model = format.name,
+                    format = format,
+                    shutterIncrements = Increment.Full,
+                    exposureCompIncrements = PartialIncrement.Half
+                )
+            )
+            val loaded = testFixture.cameraRepository.getCamera(added.id)
+            assertEquals(format, loaded?.format)
+            assertEquals(Increment.Full, loaded?.shutterIncrements)
+            assertEquals(PartialIncrement.Half, loaded?.exposureCompIncrements)
+        }
     }
 
     @Test
