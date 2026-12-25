@@ -155,7 +155,7 @@ private fun RollEditContentPreview() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RollEditContent(
+internal fun RollEditContent(
     isNewRoll: Boolean,
     roll: Roll,
     cameras: List<Camera>,

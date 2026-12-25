@@ -81,6 +81,10 @@ android {
         compose = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
         targetCompatibility = JavaVersion.VERSION_17
@@ -90,6 +94,8 @@ android {
 }
 
 tasks.withType(Test::class).configureEach {
+    // Required by Robolectric on modern JDKs (JDK 17+/Android Studio JBR) to access classloader internals.
+    jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
     val propsFile = rootProject.file("googlemapsapi.properties")
     if (propsFile.exists()) {
         val props = Properties()
@@ -99,10 +105,12 @@ tasks.withType(Test::class).configureEach {
 }
 
 dependencies {
+    val composeBom = platform(libs.androidx.compose.bom)
+    @Suppress("AvoidDuplicateDependencies")
+    implementation(composeBom)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle)
     implementation(libs.androidx.activity.compose)
-    implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
@@ -127,9 +135,20 @@ dependencies {
     implementation(libs.hilt)
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.ktor.client.mock)
+    @Suppress("AvoidDuplicateDependencies")
+    testImplementation(composeBom)
+    @Suppress("AvoidDuplicateDependencies")
+    testImplementation(libs.androidx.compose.test.junit)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.work.testing)
+    @Suppress("AvoidDuplicateDependencies")
     androidTestImplementation(libs.androidx.compose.test.junit)
+    @Suppress("AvoidDuplicateDependencies")
+    androidTestImplementation(composeBom)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.test.manifest)
     coreLibraryDesugaring(libs.android.tools.desugar)

@@ -60,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -264,7 +265,10 @@ private fun TopAppBarActionMenu(
         IconButton(onClick = onSelectAll) {
             Icon(Icons.Outlined.SelectAll, "")
         }
-        IconButton(onClick = { showDeleteConfirmDialog = true }) {
+        IconButton(
+            modifier = Modifier.testTag("action_mode_delete_button"),
+            onClick = { showDeleteConfirmDialog = true }
+        ) {
             Icon(Icons.Outlined.DeleteOutline, "")
         }
         IconButton(onClick = { showMenu = true }) {

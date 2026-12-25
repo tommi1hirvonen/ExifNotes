@@ -45,6 +45,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,7 +113,10 @@ fun FramesActionModeAppBar(
             Text(text)
         },
         navigationIcon = {
-            IconButton(onClick = onDeselectAll) {
+            IconButton(
+                modifier = Modifier.testTag("action_mode_close_button"),
+                onClick = onDeselectAll
+            ) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, "")
             }
         },
@@ -140,7 +145,10 @@ private fun TopAppBarActionMenu(
 ) {
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     Row {
-        IconButton(onClick = onEdit) {
+        IconButton(
+            modifier = Modifier.testTag("action_mode_edit_button"),
+            onClick = onEdit
+        ) {
             Icon(Icons.Outlined.Edit, "")
         }
         IconButton(onClick = onCopy) {
@@ -149,7 +157,10 @@ private fun TopAppBarActionMenu(
         IconButton(onClick = onSelectAll) {
             Icon(Icons.Outlined.SelectAll, "")
         }
-        IconButton(onClick = { showDeleteConfirmDialog = true }) {
+        IconButton(
+            modifier = Modifier.testTag("action_mode_delete_button"),
+            onClick = { showDeleteConfirmDialog = true }
+        ) {
             Icon(Icons.Outlined.DeleteOutline, "")
         }
     }

@@ -140,6 +140,15 @@ class CameraRepository @Inject constructor(
                 return 0 to camera
             }
 
+            // If the camera now has a fixed lens (converted from an interchangeable-lens camera),
+            // delete any compatible interchangeable-lens links without deleting those lenses.
+            val convertedToFixedLens = previousLensId == 0L && lens != null
+            if (convertedToFixedLens) {
+                this.from(TABLE_LINK_CAMERA_LENS)
+                    .where { KEY_CAMERA_ID eq camera.id }
+                    .delete()
+            }
+
             // If the camera's current lens is null, delete the old fixed lens from the database.
             if (previousLensId > 0 && camera.lens == null) {
                 lenses.deleteLens(Lens(id = previousLensId), this)
@@ -147,7 +156,12 @@ class CameraRepository @Inject constructor(
 
             // Camera and possible fixed lens were updated completely.
             // Commit transaction and return affected row count.
-            affectedRows to camera.copy(lens = lens)
+            val updatedCamera = if (convertedToFixedLens) {
+                camera.copy(lens = lens, lensIds = HashSet())
+            } else {
+                camera.copy(lens = lens)
+            }
+            affectedRows to updatedCamera
         }
     }
 

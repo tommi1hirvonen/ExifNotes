@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -214,7 +215,7 @@ private fun LensEditContentPreview() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LensEditContent(
+internal fun LensEditContent(
     title: String,
     isFixedLens: Boolean,
     lens: Lens,
@@ -464,7 +465,10 @@ private fun LensEditContent(
                     Box(
                         modifier = Modifier.padding(vertical = 4.dp, horizontal = 8.dp)
                     ) {
-                        FilledTonalIconButton(onClick = { showAddCustomApertureValueDialog = true }) {
+                        FilledTonalIconButton(
+                            modifier = Modifier.testTag("add_custom_aperture_value_button"),
+                            onClick = { showAddCustomApertureValueDialog = true }
+                        ) {
                             Icon(Icons.Outlined.Add, "")
                         }
                     }

@@ -548,7 +548,7 @@ private fun FramesContentPreview() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FramesContent(
+internal fun FramesContent(
     roll: Roll,
     frames: LoadState<List<Frame>>,
     selectedFrames: HashSet<Frame>,

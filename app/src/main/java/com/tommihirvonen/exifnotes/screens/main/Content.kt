@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
@@ -240,6 +241,7 @@ fun MainContent(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
+                modifier = Modifier.testTag("main_fab"),
                 icon = { Icon(Icons.Outlined.Add, "") },
                 text = { Text(stringResource(R.string.NewRoll)) },
                 expanded = listState.isScrollingUp(),

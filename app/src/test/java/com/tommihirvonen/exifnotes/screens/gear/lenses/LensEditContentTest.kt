@@ -1,0 +1,213 @@
+/*
+ * Exif Notes
+ * Copyright (C) 2024  Tommi Hirvonen
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.tommihirvonen.exifnotes.screens.gear.lenses
+
+import android.content.Context
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tommihirvonen.exifnotes.R
+import com.tommihirvonen.exifnotes.core.entities.Increment
+import com.tommihirvonen.exifnotes.core.entities.Lens
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class LensEditContentTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private val context: Context =
+        InstrumentationRegistry.getInstrumentation().targetContext
+
+    private fun renderLensEdit(
+        title: String = "Edit lens",
+        isFixedLens: Boolean = false,
+        lens: Lens = Lens(
+            id = 1,
+            make = "Canon",
+            model = "FD 28mm f/2.8",
+            serialNumber = "12345",
+            minFocalLength = 28,
+            maxFocalLength = 28,
+            apertureIncrements = Increment.Third,
+            minAperture = "22",
+            maxAperture = "2.8"
+        ),
+        apertureValues: List<String> = emptyList(),
+        makeError: Boolean = false,
+        modelError: Boolean = false,
+        apertureRangeError: String = "",
+        minFocalLengthError: String = "",
+        maxFocalLengthError: String = "",
+        onMakeChange: (String) -> Unit = {},
+        onModelChange: (String) -> Unit = {},
+        onSerialNumberChange: (String) -> Unit = {},
+        onApertureIncrementsChange: (Increment) -> Unit = {},
+        onSetMaxAperture: (String) -> Unit = {},
+        onSetMinAperture: (String) -> Unit = {},
+        onClearApertureRange: () -> Unit = {},
+        onSetMinFocalLength: (String) -> Unit = {},
+        onSetMaxFocalLength: (String) -> Unit = {},
+        onSetCustomApertureValues: (List<Float>) -> Unit = {},
+        onNavigateUp: () -> Unit = {},
+        onSubmit: () -> Unit = {}
+    ) {
+        composeTestRule.setContent {
+            MaterialTheme {
+                LensEditContent(
+                    title = title,
+                    isFixedLens = isFixedLens,
+                    lens = lens,
+                    apertureValues = apertureValues,
+                    makeError = makeError,
+                    modelError = modelError,
+                    apertureRangeError = apertureRangeError,
+                    minFocalLengthError = minFocalLengthError,
+                    maxFocalLengthError = maxFocalLengthError,
+                    onMakeChange = onMakeChange,
+                    onModelChange = onModelChange,
+                    onSerialNumberChange = onSerialNumberChange,
+                    onApertureIncrementsChange = onApertureIncrementsChange,
+                    onSetMaxAperture = onSetMaxAperture,
+                    onSetMinAperture = onSetMinAperture,
+                    onClearApertureRange = onClearApertureRange,
+                    onSetMinFocalLength = onSetMinFocalLength,
+                    onSetMaxFocalLength = onSetMaxFocalLength,
+                    onSetCustomApertureValues = onSetCustomApertureValues,
+                    onNavigateUp = onNavigateUp,
+                    onSubmit = onSubmit
+                )
+            }
+        }
+    }
+
+    @Test
+    fun validationErrorsAndSubmit_workAsExpected() {
+        val makeChanges = mutableListOf<String>()
+        val modelChanges = mutableListOf<String>()
+        var submitCount = 0
+        val rangeError = "Invalid aperture range"
+        renderLensEdit(
+            lens = Lens(
+                id = 1,
+                make = "Canon",
+                model = "FD 50mm f/1.4",
+                minFocalLength = 50,
+                maxFocalLength = 50
+            ),
+            makeError = true,
+            modelError = true,
+            apertureRangeError = rangeError,
+            onMakeChange = { makeChanges.add(it) },
+            onModelChange = { modelChanges.add(it) },
+            onSubmit = { submitCount++ }
+        )
+
+        val makeField = composeTestRule.onNodeWithText("Canon")
+        makeField.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        makeField.performTextReplacement("Nikon")
+        assertEquals(listOf("Nikon"), makeChanges)
+
+        val modelField = composeTestRule.onNodeWithText("FD 50mm f/1.4")
+        modelField.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        modelField.performTextReplacement("50mm f/1.8")
+        assertEquals(listOf("50mm f/1.8"), modelChanges)
+
+        composeTestRule.onNodeWithText(rangeError)
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.Save))
+            .performClick()
+        assertEquals(1, submitCount)
+    }
+
+    @Test
+    fun customApertureDialog_addsValueAndInvokesCallback() {
+        var updatedValues: List<Float>? = null
+        renderLensEdit(
+            lens = Lens(
+                id = 1,
+                make = "Canon",
+                model = "FD 28mm f/2.8",
+                customApertureValues = listOf(2.8f)
+            ),
+            onSetCustomApertureValues = { updatedValues = it }
+        )
+
+        composeTestRule.onNodeWithTag("add_custom_aperture_value_button")
+            .performScrollTo()
+            .performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.EnterCustomerApertureValue))
+            .assertIsDisplayed()
+
+        composeTestRule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            .performTextInput("4.5")
+
+        composeTestRule.onNodeWithText(context.getString(R.string.Add))
+            .assertIsEnabled()
+            .performClick()
+
+        assertEquals(listOf(2.8f, 4.5f), updatedValues)
+    }
+
+    @Test
+    fun fixedLensFlag_adjustsVisibleFields() {
+        renderLensEdit(
+            title = context.getString(R.string.FixedLens),
+            isFixedLens = true,
+            lens = Lens(
+                id = 1,
+                make = "Canon",
+                model = "FD 28mm f/2.8",
+                serialNumber = "12345",
+                minFocalLength = 28,
+                maxFocalLength = 28
+            )
+        )
+
+        composeTestRule.onNodeWithText(context.getString(R.string.Make)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.Model)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.SerialNumber)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.ApertureIncrements))
+            .assertIsDisplayed()
+    }
+}

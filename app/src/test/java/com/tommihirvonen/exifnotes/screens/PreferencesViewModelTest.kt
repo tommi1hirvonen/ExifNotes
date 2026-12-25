@@ -1,0 +1,299 @@
+/*
+ * Exif Notes
+ * Copyright (C) 2024  Tommi Hirvonen
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+
+package com.tommihirvonen.exifnotes.screens
+
+import androidx.preference.PreferenceManager
+import com.google.maps.android.compose.MapType
+import com.tommihirvonen.exifnotes.screens.framesmap.FramesMapViewModel
+import com.tommihirvonen.exifnotes.screens.location.LocationPickViewModel
+import com.tommihirvonen.exifnotes.screens.settings.SettingsViewModel
+import com.tommihirvonen.exifnotes.screens.settings.SettingsWorkScheduler
+import com.tommihirvonen.exifnotes.screens.settings.SettingsDocumentGateway
+import com.tommihirvonen.exifnotes.core.entities.Frame
+import com.tommihirvonen.exifnotes.core.entities.Roll
+import com.tommihirvonen.exifnotes.core.entities.RollFilterMode
+import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesExportWorker
+import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesImportWorker
+import androidx.work.OneTimeWorkRequest
+import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
+import com.tommihirvonen.exifnotes.theme.Theme
+import com.tommihirvonen.exifnotes.theme.ThemeViewModel
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.OutputStream
+import java.time.LocalDateTime
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class PreferencesViewModelTest {
+    private val application = RuntimeEnvironment.getApplication()
+    private lateinit var fixture: AppDatabaseFixture
+    private val preferences by lazy { PreferenceManager.getDefaultSharedPreferences(application) }
+
+    @Before
+    fun setUp() {
+        application.databaseList().forEach(application::deleteDatabase)
+        preferences.edit().clear().commit()
+        fixture = AppDatabaseFixture(application)
+    }
+
+    @After
+    fun tearDown() {
+        fixture.close()
+        preferences.edit().clear().commit()
+        application.databaseList().forEach(application::deleteDatabase)
+    }
+
+    @Test
+    fun settingsViewModel_readsAndPersistsPreferenceChanges() {
+        preferences.edit()
+            .putBoolean(SettingsViewModel.KEY_GPS_UPDATE, false)
+            .putString(SettingsViewModel.KEY_ARTIST_NAME, "Initial artist")
+            .putString(SettingsViewModel.KEY_FILE_ENDING, ".jpeg")
+            .commit()
+        val viewModel = settingsViewModel(RecordingScheduler(), RecordingDocuments())
+
+        assertFalse(viewModel.locationUpdatesEnabled.value)
+        assertEquals("Initial artist", viewModel.artistName.value)
+        viewModel.setArtistName("Updated artist")
+        viewModel.setCopyrightInfo("Copyright 2026")
+        viewModel.setExiftoolPath("/usr/bin/")
+        viewModel.setPathToPictures("/Pictures")
+        viewModel.setFileEnding(".tif")
+        viewModel.setIgnoreWarnings(true)
+        viewModel.setLocationUpdatesEnabled(true)
+
+        assertEquals("Updated artist", viewModel.artistName.value)
+        assertEquals("Copyright 2026", viewModel.copyrightInfo.value)
+        assertEquals("/usr/bin/", viewModel.exiftoolPath.value)
+        assertEquals("/Pictures", viewModel.pathToPictures.value)
+        assertEquals(".tif", viewModel.fileEnding.value)
+        assertTrue(viewModel.ignoreWarnings.value)
+        assertTrue(viewModel.locationUpdatesEnabled.value)
+        assertEquals("Updated artist", preferences.getString(SettingsViewModel.KEY_ARTIST_NAME, null))
+        assertEquals(".tif", preferences.getString(SettingsViewModel.KEY_FILE_ENDING, null))
+        assertTrue(preferences.getBoolean(SettingsViewModel.KEY_IGNORE_WARNINGS, false))
+    }
+
+    @Test
+    fun settingsViewModel_acceptsTermsAndReflectsState() {
+        val viewModel = settingsViewModel(RecordingScheduler(), RecordingDocuments())
+
+        assertFalse(viewModel.termsOfUseAccepted.value)
+        viewModel.acceptTermsOfUse()
+
+        assertTrue(viewModel.termsOfUseAccepted.value)
+    }
+
+    @Test
+    fun settingsSchedulesComplementaryPictureWorkersWithUriAndFilenames() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Roll", date = LocalDateTime.now()))
+        fixture.frameRepository.addFrame(Frame(rollId = roll.id, count = 1, date = LocalDateTime.now(), pictureFilename = "photo1.jpg"))
+        fixture.frameRepository.addFrame(Frame(rollId = roll.id, count = 2, date = LocalDateTime.now(), pictureFilename = "photo2.jpg"))
+
+        val scheduler = RecordingScheduler()
+        val documents = RecordingDocuments()
+        val viewModel = settingsViewModel(scheduler, documents)
+        val uri = android.net.Uri.parse("content://test/pictures")
+
+        viewModel.exportComplementaryPictures(uri)
+        viewModel.importComplementaryPictures(uri)
+
+        assertEquals(2, scheduler.requests.size)
+        val exportData = scheduler.requests[0].workSpec.input
+        assertEquals(uri.toString(), exportData.getString(ComplementaryPicturesExportWorker.TARGET_URI))
+        assertArrayEquals(arrayOf("photo1.jpg", "photo2.jpg"), exportData.getStringArray(ComplementaryPicturesExportWorker.FILENAMES))
+        val importData = scheduler.requests[1].workSpec.input
+        assertEquals(uri.toString(), importData.getString(ComplementaryPicturesImportWorker.TARGET_URI))
+    }
+
+    @Test
+    fun databaseExportCopiesDatabaseBytesAndCallsSuccess() {
+        fixture.database.writableDatabase
+        val documents = RecordingDocuments()
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var succeeded = false
+        var failed = false
+
+        viewModel.exportDatabase(android.net.Uri.parse("content://test/export"), { succeeded = true }, { failed = true })
+
+        assertTrue(succeeded)
+        assertFalse(failed)
+        assertTrue(documents.outputClosed)
+        assertArrayEquals(fixture.database.getDatabaseFile().readBytes(), documents.output.toByteArray())
+    }
+
+    @Test
+    fun databaseImportRejectsNonDatabaseDocumentBeforeCopying() {
+        val documents = RecordingDocuments().apply { name = "notes.txt" }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var error: String? = null
+
+        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), {}, { error = it })
+
+        assertEquals("Not a valid .db file!", error)
+        assertFalse(documents.cacheCopyRequested)
+    }
+
+    @Test
+    fun databaseImportCopiesDatabaseAndReportsSuccess() {
+        fixture.rollRepository.addRoll(Roll(name = "Active Roll", date = LocalDateTime.now()))
+        val sourceCopy = File.createTempFile("app-import-test", ".db", application.cacheDir)
+        fixture.database.getDatabaseFile().copyTo(sourceCopy, overwrite = true)
+        SQLiteDatabase.openDatabase(sourceCopy.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { sourceDb ->
+            sourceDb.delete("rolls", null, null)
+            val values = ContentValues().apply {
+                put("rollname", "Imported Roll")
+                put("roll_date", "2026-12-24 12:00:00")
+            }
+            sourceDb.insert("rolls", null, values)
+        }
+
+        val documents = RecordingDocuments().apply { cachedFile = sourceCopy }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var successMessage: String? = null
+        var error: String? = null
+
+        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), { successMessage = it }, { error = it })
+
+        assertEquals(application.getString(com.tommihirvonen.exifnotes.R.string.DatabaseImported), successMessage)
+        assertEquals(null, error)
+        assertFalse("Temporary cache file must be deleted", sourceCopy.exists())
+        assertEquals(listOf("Imported Roll"), fixture.rollRepository.getRolls(RollFilterMode.All).map { it.name })
+    }
+
+    @Test
+    fun databaseImportFailureRestoresOriginalDataAndCleansUpTempFile() {
+        fixture.rollRepository.addRoll(Roll(name = "Preserved Roll", date = LocalDateTime.now()))
+        val corruptCopy = File.createTempFile("app-corrupt-test", ".db", application.cacheDir).apply {
+            writeBytes("not a database file".toByteArray())
+        }
+        val documents = RecordingDocuments().apply { cachedFile = corruptCopy }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var successMessage: String? = null
+        var error: String? = null
+
+        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), { successMessage = it }, { error = it })
+
+        assertEquals(null, successMessage)
+        assertEquals("Import failed", error)
+        assertFalse("Temporary cache file must be deleted even on failure", corruptCopy.exists())
+        assertEquals(listOf("Preserved Roll"), fixture.rollRepository.getRolls(RollFilterMode.All).map { it.name })
+    }
+
+    @Test
+    fun databaseImportReportsUnreadableDocument() {
+        val documents = RecordingDocuments().apply { name = null }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var error: String? = null
+
+        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), {}, { error = it })
+
+        assertEquals("Could not read source document name", error)
+        assertFalse(documents.cacheCopyRequested)
+    }
+
+    @Test
+    fun databaseImportReportsCacheCopyFailure() {
+        val documents = RecordingDocuments().apply {
+            cacheCopyError = IOException("Failed to read from content provider")
+        }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var error: String? = null
+
+        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), {}, { error = it })
+
+        assertEquals("Failed to read from content provider", error)
+        assertTrue(documents.cacheCopyRequested)
+    }
+
+    @Test
+    fun databaseExportReportsUnavailableDestination() {
+        val documents = RecordingDocuments().apply { outputAvailable = false }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var failed = false
+
+        viewModel.exportDatabase(android.net.Uri.parse("content://test/export"), {}, { failed = true })
+
+        assertTrue(failed)
+    }
+
+    private class RecordingScheduler : SettingsWorkScheduler {
+        val requests = mutableListOf<OneTimeWorkRequest>()
+        override fun enqueue(request: OneTimeWorkRequest) { requests += request }
+    }
+
+    private fun settingsViewModel(scheduler: RecordingScheduler, documents: RecordingDocuments) =
+        SettingsViewModel(application, fixture.database, fixture.frameRepository, scheduler, documents)
+
+    private class RecordingDocuments : SettingsDocumentGateway {
+        var name: String? = "backup.db"
+        var outputAvailable = true
+        var cacheCopyRequested = false
+        var cacheCopyError: IOException? = null
+        var cachedFile: File? = null
+        var outputClosed = false
+        val output = object : ByteArrayOutputStream() {
+            override fun close() {
+                outputClosed = true
+                super.close()
+            }
+        }
+        override fun displayName(uri: android.net.Uri): String? = name
+        override fun openOutput(uri: android.net.Uri): OutputStream? = if (outputAvailable) output else null
+        override fun cacheCopy(uri: android.net.Uri): File {
+            cacheCopyRequested = true
+            cacheCopyError?.let { throw it }
+            cachedFile?.let { return it }
+            throw IOException("Not used in this test")
+        }
+    }
+
+    @Test
+    fun themeViewModel_mapsUnknownPreferenceToAutoAndPersistsSelection() {
+        preferences.edit().putString(ThemeViewModel.KEY_APP_THEME, "unrecognized").commit()
+        val viewModel = ThemeViewModel(application)
+        assertEquals(Theme.Auto, viewModel.theme.value)
+
+        viewModel.setTheme(Theme.Dark)
+
+        assertEquals(Theme.Dark, viewModel.theme.value)
+        assertEquals("DARK", preferences.getString(ThemeViewModel.KEY_APP_THEME, null))
+    }
+
+    @Test
+    fun framesMapViewModel_persistsMapTypeAndFallsBackForUnknownValue() {
+        preferences.edit().putInt(LocationPickViewModel.KEY_MAP_TYPE, Int.MAX_VALUE).commit()
+        val viewModel = FramesMapViewModel(application)
+        assertEquals(MapType.NORMAL, viewModel.mapType.value)
+
+        viewModel.setMapType(MapType.SATELLITE)
+
+        assertEquals(MapType.SATELLITE, viewModel.mapType.value)
+        assertEquals(MapType.SATELLITE.ordinal,
+            preferences.getInt(LocationPickViewModel.KEY_MAP_TYPE, MapType.NORMAL.value))
+    }
+}

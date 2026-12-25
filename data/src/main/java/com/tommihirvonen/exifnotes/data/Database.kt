@@ -41,11 +41,31 @@ import androidx.core.database.sqlite.transaction
  * export and import functionality.
  */
 @Singleton
-class Database @Inject constructor(@param:ApplicationContext private val context: Context)
-    : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+class Database : SQLiteOpenHelper {
+    private val context: Context
+    private val databaseVersion: Int
+
+    @Inject
+    constructor(@ApplicationContext context: Context)
+            : super(context, DATABASE_NAME, null, DATABASE_VERSION) {
+        this.context = context
+        this.databaseVersion = DATABASE_VERSION
+    }
+
+    /** Used by migration tests to create a starting schema through this database class. */
+    internal constructor(context: Context, databaseVersion: Int)
+            : super(context, DATABASE_NAME, null, databaseVersion) {
+        require(databaseVersion in BASE_SCHEMA_VERSION..DATABASE_VERSION) {
+            "Historical database creation is supported from version $BASE_SCHEMA_VERSION to $DATABASE_VERSION"
+        }
+        this.context = context
+        this.databaseVersion = databaseVersion
+    }
 
     companion object {
         private const val DATABASE_NAME = "filmnotes.db"
+        // Version represented by the frozen CREATE_* schema; onCreate replays later migrations.
+        private const val BASE_SCHEMA_VERSION = 25
         private const val DATABASE_VERSION = 27
     }
 
@@ -72,13 +92,16 @@ class Database @Inject constructor(@param:ApplicationContext private val context
         database.execSQL(CREATE_LINK_FRAME_FILTER_TABLE)
         database.execSQL(CREATE_LABEL_TABLE)
         database.execSQL(CREATE_ROLL_LABEL_LINK_TABLE)
+        if (databaseVersion > BASE_SCHEMA_VERSION) {
+            onUpgrade(database, BASE_SCHEMA_VERSION, databaseVersion)
+        }
         populateFilmStocks(database)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // Run all the required upgrade scripts consecutively.
-        // New if blocks should be added whenever the database version is raised and new
-        // columns and/or tables are added.
+        // New migration blocks must check both oldVersion and newVersion so intermediate
+        // target versions can be opened without applying later migrations.
         if (oldVersion < 14) {
             //TABLE_FRAMES
             db.execSQL(ALTER_TABLE_FRAMES_1)
@@ -177,11 +200,11 @@ class Database @Inject constructor(@param:ApplicationContext private val context
             db.execSQL(CREATE_LABEL_TABLE)
             db.execSQL(CREATE_ROLL_LABEL_LINK_TABLE)
         }
-        if (oldVersion < 26) {
+        if (oldVersion < 26 && newVersion >= 26) {
             db.execSQL(ALTER_TABLE_FILTERS_ADD_TYPE)
             db.execSQL(ALTER_TABLE_FILTERS_ADD_FACTOR)
         }
-        if (oldVersion < 27) {
+        if (oldVersion < 27 && newVersion >= 27) {
             db.execSQL(ALTER_TABLE_FRAMES_ADD_TIME_ZONE)
             db.execSQL(ALTER_TABLE_FRAMES_ADD_UTC_OFFSET)
         }
@@ -224,9 +247,10 @@ class Database @Inject constructor(@param:ApplicationContext private val context
 
             // Access the copied database so SQLiteHelper will cache it and mark it as created.
             val success = booleanArrayOf(true)
-            try {
-                SQLiteDatabase.openDatabase(getDatabaseFile().absolutePath, null,
-                        SQLiteDatabase.OPEN_READWRITE
+            val testDb = try {
+                SQLiteDatabase.openDatabase(
+                    getDatabaseFile().absolutePath, null,
+                    SQLiteDatabase.OPEN_READWRITE
                 ) {
                     // If the database was corrupt, try to replace with the old backup.
                     try {
@@ -237,11 +261,24 @@ class Database @Inject constructor(@param:ApplicationContext private val context
                     success[0] = false
                 }
             } catch (_: SQLiteException) {
-                Toast.makeText(context, context.resources.getString(R.string.CouldNotReadDatabase),
-                        Toast.LENGTH_LONG).show()
+                try {
+                    oldDbBackup.copyTo(oldDb, overwrite = true)
+                } catch (e: IOException) {
+                    e.printStackTrace()
+                }
+                Toast.makeText(
+                    context, context.resources.getString(R.string.CouldNotReadDatabase),
+                    Toast.LENGTH_LONG
+                ).show()
                 return false
             }
+            testDb?.close()
             if (!success[0]) {
+                try {
+                    oldDbBackup.copyTo(oldDb, overwrite = true)
+                } catch (e: IOException) {
+                    e.printStackTrace()
+                }
                 // If the new database file was corrupt, let the user know.
                 Toast.makeText(context, context.resources.getString(R.string.CouldNotReadDatabase),
                         Toast.LENGTH_LONG).show()
@@ -264,7 +301,7 @@ class Database @Inject constructor(@param:ApplicationContext private val context
     /**
      * Populate films from resource arrays to the database
      */
-    private fun populateFilmStocks(db: SQLiteDatabase) {
+    internal fun populateFilmStocks(db: SQLiteDatabase) {
         val filmStocks = context.resources.getStringArray(R.array.FilmStocks)
         var counter = 0
         for (s in filmStocks) {
@@ -281,14 +318,18 @@ class Database @Inject constructor(@param:ApplicationContext private val context
                 val values = FilmStockRepository.buildFilmStockContentValues(filmStock)
 
                 // Insert film stocks if they do not already exist.
-                val cursor = db.query(
-                    TABLE_FILM_STOCKS, null,
-                        "$KEY_FILM_MANUFACTURER_NAME=? AND $KEY_FILM_STOCK_NAME=?",
-                        arrayOf(filmStock.make, filmStock.model), null, null, null)
-                if (cursor.moveToFirst()) {
-                    cursor.close()
-                } else {
-                    db.insert(TABLE_FILM_STOCKS, null, values)
+                db.query(
+                    TABLE_FILM_STOCKS,
+                    null,
+                    "$KEY_FILM_MANUFACTURER_NAME=? AND $KEY_FILM_STOCK_NAME=?",
+                    arrayOf(filmStock.make, filmStock.model),
+                    null,
+                    null,
+                    null
+                ).use { cursor ->
+                    if (!cursor.moveToFirst()) {
+                        db.insert(TABLE_FILM_STOCKS, null, values)
+                    }
                 }
             } catch (_: ArrayIndexOutOfBoundsException) {
                 counter++

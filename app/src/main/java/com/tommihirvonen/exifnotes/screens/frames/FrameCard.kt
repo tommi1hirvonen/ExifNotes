@@ -81,6 +81,7 @@ private fun FrameCardSelectedPreview() {
         rollId = 0,
         count = 1,
         date = LocalDateTime.of(2024, 1, 1, 14, 30),
+        timeZoneId = "America/Los_Angeles",
         shutter = "1/250",
         aperture = "2.8",
         lens = lens,
@@ -102,6 +103,7 @@ private fun FrameCardPreview() {
         rollId = 0,
         count = 1,
         date = LocalDateTime.of(2024, 1, 1, 14, 30),
+        timeZoneId = "America/Los_Angeles",
         shutter = "1/250",
         aperture = "2.8",
         lens = lens,
@@ -164,7 +166,7 @@ fun FrameCard(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp)
                 ) {
                     Image(
                         modifier = Modifier.size(64.dp),
@@ -188,15 +190,15 @@ fun FrameCard(
                         Column(
                             modifier = Modifier.weight(0.7f)
                         ) {
+                            val dateTimeText = frame.utcOffset?.let { offset ->
+                                "${frame.date.sortableDateTime} ($offset)"
+                            } ?: frame.date.sortableDateTime
                             Text(
-                                text = frame.date.sortableDateTime,
+                                text = dateTimeText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = style
                             )
-                            frame.utcOffset?.let { offset ->
-                                Text(text = "UTC$offset", style = style)
-                            }
                             Text(
                                 text = frame.lens?.name ?: "",
                                 maxLines = 1,

@@ -35,9 +35,13 @@ class ShutterSpeedParsingTest(private val input: String?, private val expectedVa
             arrayOf("0\"", null),
             arrayOf("0.", null),
             arrayOf("0.0", null),
+            arrayOf("-1", null),
+            arrayOf("-0.5", null),
+            arrayOf("-1/250", null),
             arrayOf("1/250", "1/250"),
             arrayOf("1/0250", null),
             arrayOf("1/", null),
+            arrayOf("1/0", null),
             arrayOf("2/", null),
             arrayOf("30\"", "30\""),
             arrayOf("15", "15\""),
@@ -54,6 +58,7 @@ class ShutterSpeedParsingTest(private val input: String?, private val expectedVa
             arrayOf("2.5\"", "2.5\""),
             arrayOf("12.5", "12.5\""),
             arrayOf("B", "B"),
+            arrayOf("b", null),
             arrayOf(null, null),
             arrayOf("asd", null)
         )

@@ -34,7 +34,6 @@ import androidx.preference.PreferenceManager
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.LatLng
-import com.google.android.libraries.places.api.Places
 import com.google.android.libraries.places.api.model.AutocompletePrediction
 import com.google.android.libraries.places.api.model.AutocompleteSessionToken
 import com.google.android.libraries.places.api.model.RectangularBounds
@@ -46,6 +45,7 @@ import com.tommihirvonen.exifnotes.core.entities.Frame
 import com.tommihirvonen.exifnotes.di.geocoder.GeocoderRequestBuilder
 import com.tommihirvonen.exifnotes.di.geocoder.GeocoderResponse
 import com.tommihirvonen.exifnotes.di.location.LocationService
+import com.tommihirvonen.exifnotes.di.location.PlacesAutocompleteGateway
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -60,7 +60,8 @@ class LocationPickViewModel @AssistedInject constructor(
     @Assisted frame: Frame?,
     private val application: Application,
     private val geocoderRequestBuilder: GeocoderRequestBuilder,
-    private val locationService: LocationService
+    private val locationService: LocationService,
+    private val placesAutocompleteGateway: PlacesAutocompleteGateway
 ) : AndroidViewModel(application) {
 
     @AssistedFactory
@@ -97,8 +98,8 @@ class LocationPickViewModel @AssistedInject constructor(
     }
 
     private val suggestionsHandler = Handler(Looper.getMainLooper())
+    private var suggestionsRequestVersion = 0
     private val suggestionsSessionToken by lazy { AutocompleteSessionToken.newInstance() }
-    private val placesClient by lazy { Places.createClient(application.applicationContext) }
 
     private val _isLoadingAddress = MutableStateFlow(false)
     val isLoadingAddress = _isLoadingAddress.asStateFlow()
@@ -127,8 +128,11 @@ class LocationPickViewModel @AssistedInject constructor(
     val mapType = _mapType.asStateFlow()
 
     private fun updateSuggestions(query: String, cameraPositionState: CameraPositionState?) {
+        val requestVersion = ++suggestionsRequestVersion
         suggestionsHandler.removeCallbacksAndMessages(null)
         if (query.isBlank()) {
+            _isQueryingSuggestions.value = false
+            _suggestions.value = emptyList()
             return
         }
         _isQueryingSuggestions.update { true }
@@ -143,19 +147,28 @@ class LocationPickViewModel @AssistedInject constructor(
                 builder.locationBias = bias
             }
             val request = builder.build()
-            placesClient.findAutocompletePredictions(request).addOnSuccessListener { response ->
-                _isQueryingSuggestions.update { false }
-                _suggestions.update { response.autocompletePredictions }
-            }.addOnFailureListener { exception ->
-                _isQueryingSuggestions.update { false }
-                if (exception is ApiException) {
-                    Toast.makeText(
-                        application.applicationContext,
-                        "Place not found: ${exception.statusCode}",
-                        Toast.LENGTH_SHORT
-                    ).show()
+            placesAutocompleteGateway.find(
+                request,
+                onSuccess = { predictions ->
+                    if (requestVersion == suggestionsRequestVersion) {
+                        _isQueryingSuggestions.update { false }
+                        _suggestions.update { predictions }
+                    }
+                },
+                onFailure = { error ->
+                    if (requestVersion == suggestionsRequestVersion) {
+                        _isQueryingSuggestions.update { false }
+                        _suggestions.update { emptyList() }
+                        if (error is ApiException) {
+                            Toast.makeText(
+                                application.applicationContext,
+                                "Place not found: ${error.statusCode}",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
                 }
-            }
+            )
         }, 350)
     }
 
