@@ -61,6 +61,7 @@ class LocationService @Inject constructor(
             if (key == SettingsViewModel.KEY_GPS_UPDATE) {
                 appLocationEnabled = getShouldRequestLocationUpdates()
                 if (!appLocationEnabled) {
+                    lastLocation = null
                     pStopLocationUpdates()
                 } else if (isRequestingLocation) {
                     pStartLocationUpdates()
@@ -70,6 +71,9 @@ class LocationService @Inject constructor(
 
     private var isRequestingLocation = false
     private var appLocationEnabled = getShouldRequestLocationUpdates()
+
+    val isLocationUpdatesEnabled: Boolean
+        get() = appLocationEnabled
 
     init {
         sharedPreferences.registerOnSharedPreferenceChangeListener(preferenceChangeListener)

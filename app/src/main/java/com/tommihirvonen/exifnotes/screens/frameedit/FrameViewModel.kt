@@ -84,7 +84,8 @@ internal fun estimateFrameDateTime(
     frameCount: Int,
     frames: List<Frame>,
     now: ZonedDateTime = ZonedDateTime.now(),
-    useCurrentDateTimeForAppend: Boolean = false
+    useCurrentDateTimeForAppend: Boolean = false,
+    preferPreviousTimeZone: Boolean = false
 ): FrameDateEstimate {
     val previousFrame = frames.filter { it.count < frameCount }.maxByOrNull(Frame::count)
     val nextFrame = frames.filter { it.count >= frameCount }.minByOrNull(Frame::count)
@@ -117,7 +118,7 @@ internal fun estimateFrameDateTime(
         }
     }
 
-    val zone = if (useCurrentDateTimeForAppend && nextFrame == null) {
+    val zone = if (useCurrentDateTimeForAppend && nextFrame == null && !preferPreviousTimeZone) {
         now.zone
     } else {
         previousFrame?.zoneOrNull() ?: nextFrame?.zoneOrNull() ?: now.zone
@@ -181,7 +182,7 @@ class FrameViewModel @AssistedInject constructor(
     private val cameraLensRepository: CameraLensRepository,
     private val filterRepository: FilterRepository,
     private val lensFilterRepository: LensFilterRepository,
-    locationService: LocationService,
+    private val locationService: LocationService,
     private val timeZoneService: TimeZoneService,
     private val geocoderRequestBuilder: GeocoderRequestBuilder,
     private val complementaryPicturesManager: ComplementaryPicturesManager
@@ -249,7 +250,8 @@ class FrameViewModel @AssistedInject constructor(
             val dateEstimate = estimateFrameDateTime(
                 frameCount,
                 rollFrames,
-                useCurrentDateTimeForAppend = useCurrentDateTimeForAppend
+                useCurrentDateTimeForAppend = useCurrentDateTimeForAppend,
+                preferPreviousTimeZone = !locationService.isLocationUpdatesEnabled
             )
             _dateEstimateNeedsReview.value = dateEstimate.needsReview
             _shiftsExistingFrames.value = rollFrames.any { it.count >= frameCount }
@@ -301,7 +303,7 @@ class FrameViewModel @AssistedInject constructor(
                 _isResolvingFormattedAddress.value = false
             }
         }
-        if (location != null && (existingFrame == null || frame.timeZoneId == null)) {
+        if (location != null && existingFrame == null) {
             resolveTimeZone()
         }
         loadPictureBitmap()
@@ -337,7 +339,8 @@ class FrameViewModel @AssistedInject constructor(
                 val dateEstimate = estimateFrameDateTime(
                     value,
                     rollFrames,
-                    useCurrentDateTimeForAppend = useCurrentDateTimeForAppend
+                    useCurrentDateTimeForAppend = useCurrentDateTimeForAppend,
+                    preferPreviousTimeZone = !locationService.isLocationUpdatesEnabled
                 )
                 _dateEstimateNeedsReview.value = dateEstimate.needsReview
                 updated = updated.copy(
@@ -520,7 +523,18 @@ class FrameViewModel @AssistedInject constructor(
         }
     }
 
-    fun validate(): Boolean = !_isResolvingTimeZone.value
+    fun setTimeZone(zoneId: String?) {
+        timeZoneJob?.cancel()
+        _isResolvingTimeZone.value = false
+        timeZoneResolved = true
+        _frame.value = if (zoneId == null) {
+            _frame.value.copy(timeZoneId = null, utcOffsetSeconds = null)
+        } else {
+            _frame.value.withTimeZone(zoneId)
+        }
+    }
+
+    fun validate(): Boolean = true
 
     fun frameForSave(): Frame {
         val frame = _frame.value

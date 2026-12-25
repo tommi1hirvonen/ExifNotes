@@ -67,7 +67,10 @@ class FrameEditContentTest {
         onApertureChange: (String?) -> Unit = {},
         onShutterChange: (String?) -> Unit = {},
         onFocalLengthChange: (Int) -> Unit = {},
-        onFiltersChange: (List<Filter>) -> Unit = {}
+        onFiltersChange: (List<Filter>) -> Unit = {},
+        isResolvingTimeZone: Boolean = false,
+        onTimeZoneChange: (String?) -> Unit = {},
+        onResolveTimeZone: () -> Unit = {}
     ) {
         composeTestRule.setContent {
             MaterialTheme {
@@ -81,8 +84,9 @@ class FrameEditContentTest {
                     filters = filters,
                     exposureCompValues = emptyList(),
                     isResolvingAddress = false,
-                    isResolvingTimeZone = false,
-                    onResolveTimeZone = {},
+                    isResolvingTimeZone = isResolvingTimeZone,
+                    onTimeZoneChange = onTimeZoneChange,
+                    onResolveTimeZone = onResolveTimeZone,
                     pictureBitmap = null,
                     pictureRotation = 0f,
                     pictureTempFileProvider = { Uri.EMPTY },
@@ -153,7 +157,7 @@ class FrameEditContentTest {
             onApertureChange = { apertures.add(it) }
         )
 
-        composeTestRule.onNodeWithTag("edit_aperture_button").performClick()
+        composeTestRule.onNodeWithTag("edit_aperture_button").performScrollTo().performClick()
         // Confirm is disabled until a valid numeric value has been entered.
         composeTestRule.onNodeWithText(context.getString(R.string.OK)).assertIsNotEnabled()
 
@@ -238,5 +242,45 @@ class FrameEditContentTest {
             .performTextReplacement("new note")
 
         assertEquals(listOf("new note"), notes)
+    }
+
+    @Test
+    fun saveButton_remainsEnabledWhileResolvingTimeZone() {
+        renderFrameEdit(
+            frame = Frame(rollId = 1, count = 7, timeZoneId = "UTC", utcOffsetSeconds = 0),
+            isResolvingTimeZone = true
+        )
+
+        composeTestRule.onNodeWithText(context.getString(R.string.Save)).assertIsEnabled()
+        composeTestRule.onNodeWithTag("resolve_timezone_button").performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("clear_timezone_button").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun timeZonePicker_searchesAndSelectsZone() {
+        val changes = mutableListOf<String?>()
+        renderFrameEdit(
+            frame = Frame(rollId = 1, count = 7, timeZoneId = "UTC", utcOffsetSeconds = 0),
+            onTimeZoneChange = { changes.add(it) }
+        )
+
+        composeTestRule.onNodeWithTag("timezone_field").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("timezone_search_input").performTextInput("Helsinki")
+        composeTestRule.onNodeWithText("Europe/Helsinki").performClick()
+
+        assertEquals(listOf("Europe/Helsinki"), changes)
+    }
+
+    @Test
+    fun clearTimeZoneButton_clearsTimeZone() {
+        val changes = mutableListOf<String?>()
+        renderFrameEdit(
+            frame = Frame(rollId = 1, count = 7, timeZoneId = "UTC", utcOffsetSeconds = 0),
+            onTimeZoneChange = { changes.add(it) }
+        )
+
+        composeTestRule.onNodeWithTag("clear_timezone_button").performScrollTo().performClick()
+
+        assertEquals(listOf(null), changes)
     }
 }

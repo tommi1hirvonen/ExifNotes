@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.Fluorescent
 import androidx.compose.material.icons.outlined.InsertPhoto
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.QuestionMark
 import androidx.compose.material.icons.outlined.Rotate90DegreesCcw
 import androidx.compose.material.icons.outlined.Rotate90DegreesCw
@@ -219,6 +220,7 @@ private fun FrameEditScreen(
         exposureCompValues = frameViewModel.exposureCompValues,
         isResolvingAddress = isResolvingAddress.value,
         isResolvingTimeZone = isResolvingTimeZone.value,
+        onTimeZoneChange = frameViewModel::setTimeZone,
         onResolveTimeZone = frameViewModel::resolveTimeZone,
         pictureBitmap = pictureBitmap.value,
         pictureRotation = pictureRotation.value,
@@ -271,6 +273,7 @@ private fun FrameEditContentPreview() {
         exposureCompValues = emptyList(),
         isResolvingAddress = true,
         isResolvingTimeZone = false,
+        onTimeZoneChange = {},
         onResolveTimeZone = {},
         pictureBitmap = null,
         pictureRotation = 0f,
@@ -319,6 +322,7 @@ internal fun FrameEditContent(
     exposureCompValues: List<String>,
     isResolvingAddress: Boolean,
     isResolvingTimeZone: Boolean,
+    onTimeZoneChange: (String?) -> Unit,
     onResolveTimeZone: () -> Unit,
     pictureBitmap: Bitmap?,
     pictureRotation: Float,
@@ -366,6 +370,7 @@ internal fun FrameEditContent(
     var showCustomApertureDialog by remember { mutableStateOf(false) }
     var showCustomShutterDialog by remember { mutableStateOf(false) }
     var showFocalLengthDialog by remember { mutableStateOf(false) }
+    var showTimeZoneDialog by remember { mutableStateOf(false) }
     var pictureOptionsExpanded by remember { mutableStateOf(false) }
     val lensesWithUniqueNames = remember(lenses) {
         lenses.mapNonUniqueToNameWithSerial()
@@ -414,7 +419,6 @@ internal fun FrameEditContent(
                     val padding = ButtonDefaults.ContentPadding.copy(start = 18.dp)
                     Button(
                         contentPadding = padding,
-                        enabled = !isResolvingTimeZone,
                         onClick = onSubmit
                     ) {
                         Icon(
@@ -508,23 +512,71 @@ internal fun FrameEditContent(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
-                Text(
-                    modifier = Modifier.padding(top = 8.dp),
-                    text = stringResource(R.string.TimeZone),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    text = when {
-                        isResolvingTimeZone -> stringResource(R.string.ResolvingTimeZone)
-                        frame.timeZoneId == null -> stringResource(R.string.TimeZoneUnknown)
-                        frame.utcOffset == null -> stringResource(R.string.TimeZoneOffsetUnknown, frame.timeZoneId.orEmpty())
-                        else -> "${frame.timeZoneId} (UTC${frame.utcOffset})"
-                    },
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                if (frame.location != null) {
-                    TextButton(onClick = onResolveTimeZone, enabled = !isResolvingTimeZone) {
-                        Text(stringResource(R.string.UseLocationTimeZone))
+                Column(modifier = Modifier.padding(top = 16.dp)) {
+                    Text(
+                        text = stringResource(R.string.TimeZone),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val timeZoneText = when {
+                        frame.timeZoneId == null -> ""
+                        frame.utcOffset == null -> stringResource(
+                            R.string.TimeZoneOffsetUnknown,
+                            frame.timeZoneId.orEmpty()
+                        )
+                        else -> "${frame.timeZoneId}\nUTC${frame.utcOffset}"
+                    }
+                    Box(
+                        modifier = Modifier
+                            .padding(vertical = 2.dp)
+                            .weight(1f)
+                    ) {
+                        DropdownButton(
+                            modifier = Modifier.testTag("timezone_field"),
+                            text = timeZoneText,
+                            maxLines = 2,
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            onClick = { showTimeZoneDialog = true }
+                        )
+                        if (isResolvingTimeZone) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(horizontal = 55.dp)
+                                    .size(30.dp)
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier.padding(vertical = 4.dp, horizontal = 8.dp)
+                    ) {
+                        FilledTonalIconButton(
+                            onClick = onResolveTimeZone,
+                            enabled = frame.location != null && !isResolvingTimeZone,
+                            modifier = Modifier.testTag("resolve_timezone_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.MyLocation,
+                                contentDescription = stringResource(R.string.UseLocationTimeZone)
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    ) {
+                        FilledTonalIconButton(
+                            onClick = { onTimeZoneChange(null) },
+                            enabled = frame.timeZoneId != null || isResolvingTimeZone,
+                            modifier = Modifier.testTag("clear_timezone_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Clear,
+                                contentDescription = stringResource(R.string.ClearTimeZone)
+                            )
+                        }
                     }
                 }
                 Row(modifier = Modifier.padding(top = 16.dp)) {
@@ -1162,6 +1214,17 @@ internal fun FrameEditContent(
             onConfirm = { value ->
                 showFocalLengthDialog = false
                 onFocalLengthChange(value)
+            }
+        )
+    }
+    if (showTimeZoneDialog) {
+        TimeZonePickerDialog(
+            selectedZoneId = frame.timeZoneId,
+            referenceDate = frame.date,
+            onDismiss = { showTimeZoneDialog = false },
+            onSelect = { zoneId ->
+                showTimeZoneDialog = false
+                onTimeZoneChange(zoneId)
             }
         )
     }

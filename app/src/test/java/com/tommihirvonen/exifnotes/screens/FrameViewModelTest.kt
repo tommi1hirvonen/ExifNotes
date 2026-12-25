@@ -119,6 +119,34 @@ class FrameViewModelTest {
     }
 
     @Test
+    fun manualTimeZoneEditAndClearCancelLookupAndPersistInFrameForSave() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Manual", date = date))
+        val savedFrame = fixture.frameRepository.addFrame(
+            Frame(rollId = roll.id, count = 1, date = date, timeZoneId = "UTC", utcOffsetSeconds = 0)
+        )
+        val client = mockClient { error("No request expected") }
+        val viewModel = viewModelScopes.track(
+            frameViewModel(roll.id, savedFrame.id, TimeZoneService(client, ""), client)
+        )
+
+        viewModel.setTimeZone("Europe/Helsinki")
+        assertEquals("Europe/Helsinki", viewModel.frame.value.timeZoneId)
+        assertEquals(10_800, viewModel.frame.value.utcOffsetSeconds)
+        assertEquals("Europe/Helsinki", viewModel.frameForSave().timeZoneId)
+        assertTrue(viewModel.validate())
+
+        // Simulate a concurrent DB update before saving a cleared time zone.
+        fixture.frameRepository.updateFrame(
+            savedFrame.copy(timeZoneId = "America/New_York", utcOffsetSeconds = -14_400)
+        )
+        viewModel.setTimeZone(null)
+        assertEquals(null, viewModel.frame.value.timeZoneId)
+        assertEquals(null, viewModel.frame.value.utcOffsetSeconds)
+        assertEquals(null, viewModel.frameForSave().timeZoneId)
+        assertEquals(null, viewModel.frameForSave().utcOffsetSeconds)
+    }
+
+    @Test
     fun frameSettersRejectInvalidCountsAndClearOptionalZeroValues() {
         val roll = fixture.rollRepository.addRoll(Roll(name = "Test", date = date))
         val savedFrame = fixture.frameRepository.addFrame(
@@ -286,6 +314,26 @@ class FrameViewModelTest {
                 listOf(nextFrame),
                 now,
                 useCurrentDateTimeForAppend = true
+            ).timeZoneId
+        )
+        assertEquals(
+            "UTC",
+            estimateFrameDateTime(
+                3,
+                listOf(nextFrame),
+                now,
+                useCurrentDateTimeForAppend = true,
+                preferPreviousTimeZone = true
+            ).timeZoneId
+        )
+        assertEquals(
+            now.zone.id,
+            estimateFrameDateTime(
+                1,
+                emptyList(),
+                now,
+                useCurrentDateTimeForAppend = true,
+                preferPreviousTimeZone = true
             ).timeZoneId
         )
         assertEquals(now.toLocalDateTime(), estimateFrameDateTime(1, emptyList(), now).date)
