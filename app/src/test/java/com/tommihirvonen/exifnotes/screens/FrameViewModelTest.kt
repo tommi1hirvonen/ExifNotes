@@ -10,10 +10,14 @@
 
 package com.tommihirvonen.exifnotes.screens
 
+import android.os.Bundle
 import android.os.Looper
+import android.os.Parcel
 import androidx.lifecycle.SavedStateHandle
 import com.google.android.gms.maps.model.LatLng
+import com.tommihirvonen.exifnotes.core.entities.Filter
 import com.tommihirvonen.exifnotes.core.entities.Frame
+import com.tommihirvonen.exifnotes.core.entities.Lens
 import com.tommihirvonen.exifnotes.core.entities.LightSource
 import com.tommihirvonen.exifnotes.core.entities.Roll
 import com.tommihirvonen.exifnotes.di.geocoder.GeocoderRequestBuilder
@@ -373,6 +377,66 @@ class FrameViewModelTest {
         assertFalse(viewModel.shiftsExistingFrames.value)
     }
 
+    @Test
+    fun restoredEditorKeepsManualLensAndFiltersWhenCountChanges() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Restore", date = date))
+        val previousLens = fixture.lensRepository.addLens(Lens(make = "Nikon", model = "50mm"))
+        val nextLens = fixture.lensRepository.addLens(Lens(make = "Nikon", model = "85mm"))
+        val chosenLens = fixture.lensRepository.addLens(Lens(make = "Nikon", model = "35mm"))
+        val chosenFilter = fixture.filterRepository.addFilter(Filter(make = "B+W", model = "Yellow"))
+        fixture.lensFilterRepository.addLensFilterLink(chosenFilter, chosenLens)
+        val previousFrame = fixture.frameRepository.addFrame(
+            Frame(rollId = roll.id, count = 1, date = date, shutter = "1/125", lens = previousLens)
+        )
+        fixture.frameRepository.addFrame(
+            Frame(rollId = roll.id, count = 3, date = date, shutter = "1/60", lens = nextLens)
+        )
+        val client = mockClient { error("No request expected") }
+        val savedStateHandle = SavedStateHandle()
+        fun editor(handle: SavedStateHandle) = viewModelScopes.track(
+            frameViewModel(
+                rollId = roll.id,
+                frameId = -1,
+                timeZoneService = TimeZoneService(client, ""),
+                client = client,
+                previousFrameId = previousFrame.id,
+                frameCount = 2,
+                savedStateHandle = handle
+            )
+        )
+        val viewModel = editor(savedStateHandle)
+        viewModel.setLens(chosenLens)
+        viewModel.setFilters(listOf(chosenFilter))
+        val editedFrame = viewModel.frame.value
+
+        val restored = editor(restoreThroughParcel(savedStateHandle))
+
+        assertEquals(editedFrame, restored.frame.value)
+        assertEquals(chosenLens.id, restored.lens.value?.id)
+        assertEquals(listOf(chosenFilter.id), restored.filters.value.map(Filter::id))
+
+        restored.setCount(4)
+
+        assertEquals(chosenLens, restored.frame.value.lens)
+        assertEquals(listOf(chosenFilter), restored.frame.value.filters)
+        assertEquals(chosenLens.id, restored.lens.value?.id)
+        // A value which was not edited is still inherited from the new previous frame.
+        assertEquals("1/60", restored.frame.value.shutter)
+    }
+
+    /** Writes the saved state to a Parcel and reads it back, as happens after process death. */
+    private fun restoreThroughParcel(handle: SavedStateHandle): SavedStateHandle {
+        val parcel = Parcel.obtain()
+        return try {
+            parcel.writeBundle(handle.savedStateProvider().saveState())
+            parcel.setDataPosition(0)
+            val bundle: Bundle? = parcel.readBundle(Frame::class.java.classLoader)
+            SavedStateHandle.createHandle(bundle, null)
+        } finally {
+            parcel.recycle()
+        }
+    }
+
     private fun frameViewModel(
         rollId: Long,
         frameId: Long,
@@ -381,7 +445,8 @@ class FrameViewModelTest {
         previousFrameId: Long = 0,
         frameCount: Int = 1,
         estimateDate: Boolean = true,
-        useCurrentDateTimeForAppend: Boolean = false
+        useCurrentDateTimeForAppend: Boolean = false,
+        savedStateHandle: SavedStateHandle = SavedStateHandle()
     ) = FrameViewModel(
         rollId = rollId,
         frameId = frameId,
@@ -389,7 +454,7 @@ class FrameViewModelTest {
         frameCount = frameCount,
         estimateDate = estimateDate,
         useCurrentDateTimeForAppend = useCurrentDateTimeForAppend,
-        savedStateHandle = SavedStateHandle(),
+        savedStateHandle = savedStateHandle,
         application = application,
         frameRepository = fixture.frameRepository,
         rollRepository = fixture.rollRepository,
