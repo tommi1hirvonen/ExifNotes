@@ -51,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -383,7 +384,7 @@ private fun MainContentPreview() {
 }
 
 @Composable
-private fun MainContent(
+internal fun MainContent(
     snackbarHostState: SnackbarHostState,
     rollCounts: RollCounts,
     labels: List<Label>,
@@ -465,13 +466,16 @@ private fun MainContent(
                 onRemoveLabels = onRemoveLabels,
                 navigationIcon = {
                     if (this.maxWidth < 600.dp) {
-                        IconButton(onClick = {
-                            scope.launch {
-                                drawerState.apply {
-                                    if (isClosed) open() else close()
+                        IconButton(
+                            modifier = Modifier.testTag("main_menu_button"),
+                            onClick = {
+                                scope.launch {
+                                    drawerState.apply {
+                                        if (isClosed) open() else close()
+                                    }
                                 }
                             }
-                        }) { Icon(Icons.Outlined.Menu, "") }
+                        ) { Icon(Icons.Outlined.Menu, "") }
                     }
                 }
             )
