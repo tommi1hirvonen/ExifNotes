@@ -19,17 +19,19 @@
 package com.tommihirvonen.exifnotes.di.export
 
 enum class RollExportOption {
-    CSV, EXIFTOOL, JSON;
+    CSV, EXIFTOOL, JSON, JSON_ZIP;
 
     override fun toString(): String = when (this) {
         CSV -> "csv"
         EXIFTOOL -> "ExifTool"
         JSON -> "JSON"
+        JSON_ZIP -> "JSON + photos (zip)"
     }
 
     fun toRollExportOptionData(): RollExportOptionData? = when (this) {
         CSV -> RollExportOptionData.CSV
         JSON -> RollExportOptionData.JSON
+        JSON_ZIP -> RollExportOptionData.JSONZip
         else -> null
     }
 }
@@ -37,6 +39,7 @@ enum class RollExportOption {
 sealed class RollExportOptionData {
     data object CSV : RollExportOptionData()
     data object JSON : RollExportOptionData()
+    data object JSONZip : RollExportOptionData()
     class ExifTool(val lineSeparatorOs: LineSeparatorOs) : RollExportOptionData()
 }
 

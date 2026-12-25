@@ -294,6 +294,9 @@
     <string name="MinApertureGreaterThanMax">Min aperture cannot be greater than max</string>
     <string name="MinFocalLengthGreaterThanMax">Min focal length cannot be greater than max</string>
     <string name="MinShutterSpeedGreaterThanMax">Min shutter speed cannot be greater than max</string>
+    <string name="MissingPictureItem">Frame %1$d: %2$s</string>
+    <string name="MissingPictures">Missing pictures</string>
+    <string name="MissingPicturesMessage">The following pictures could not be found and are not included in the zip file:</string>
     <string name="Model">Model</string>
     <string name="MountsTo">Mounts to:</string>
     <string name="Name">Name</string>

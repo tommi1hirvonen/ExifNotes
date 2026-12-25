@@ -92,6 +92,15 @@ class FramesViewModel @AssistedInject constructor(
     val selectedFrames get() = _selectedFrames.asStateFlow()
     val frameSortMode get() = _frameSortMode.asStateFlow()
 
+    /** Frames whose complementary picture was missing from an export and not yet shown to the user */
+    val framesMissingPicture get() = _framesMissingPicture.asStateFlow()
+
+    /** Options of a share that has been requested but not yet opened */
+    val pendingShareOptions get() = _pendingShareOptions.asStateFlow()
+
+    /** Whether the latest export succeeded, or null if there is no result to show */
+    val exportSucceeded get() = _exportSucceeded.asStateFlow()
+
     val lenses get() = roll.value.camera?.let(cameraRepository::getLinkedLenses)
         ?: lensRepository.lenses
     val filters get() = filterRepository.filters
@@ -99,6 +108,9 @@ class FramesViewModel @AssistedInject constructor(
     private val _roll = MutableStateFlow(Roll())
     private val _frames = MutableStateFlow<LoadState<List<Frame>>>(LoadState.InProgress())
     private val _selectedFrames = MutableStateFlow(hashSetOf<Frame>())
+    private val _framesMissingPicture = MutableStateFlow(emptyList<Frame>())
+    private val _pendingShareOptions = MutableStateFlow(emptyList<RollExportOptionData>())
+    private val _exportSucceeded = MutableStateFlow<Boolean?>(null)
     private val _frameSortMode = MutableStateFlow(
         FrameSortMode.fromValue(
             sharedPreferences.getInt(KEY_FRAME_SORT_ORDER, FrameSortMode.FrameCount.value)
@@ -232,12 +244,46 @@ class FramesViewModel @AssistedInject constructor(
     fun exportFiles(uri: Uri, exportOptions: List<RollExportOptionData>) {
         val directoryDocumentFile = DocumentFile.fromTreeUri(getApplication(), uri)
             ?: return
-        rollExportHelper.export(roll.value, exportOptions, directoryDocumentFile)
+        viewModelScope.launch {
+            _exportSucceeded.value = withContext(Dispatchers.IO) {
+                try {
+                    _framesMissingPicture.value = rollExportHelper
+                        .export(roll.value, exportOptions, directoryDocumentFile)
+                    true
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    false
+                }
+            }
+        }
     }
 
-    fun createShareFilesIntent(exportOptions: List<RollExportOptionData>): Intent? {
+    fun clearExportResult() {
+        _exportSucceeded.value = null
+    }
+
+    fun clearFramesMissingPicture() {
+        _framesMissingPicture.value = emptyList()
+    }
+
+    fun shareFiles(exportOptions: List<RollExportOptionData>) {
+        viewModelScope.launch {
+            _framesMissingPicture.value = withContext(Dispatchers.IO) {
+                rollShareIntentBuilder.getFramesMissingPicture(roll.value, exportOptions)
+            }
+            _pendingShareOptions.value = exportOptions
+        }
+    }
+
+    fun clearPendingShare() {
+        _pendingShareOptions.value = emptyList()
+    }
+
+    suspend fun createShareFilesIntent(exportOptions: List<RollExportOptionData>): Intent? {
         val title = context.resources.getString(R.string.Share)
-        val shareIntent = rollShareIntentBuilder.create(roll.value, exportOptions)
+        val shareIntent = withContext(Dispatchers.IO) {
+            rollShareIntentBuilder.create(roll.value, exportOptions)
+        }
         val intent = shareIntent?.let { Intent.createChooser(it, title) }
         return intent
     }
