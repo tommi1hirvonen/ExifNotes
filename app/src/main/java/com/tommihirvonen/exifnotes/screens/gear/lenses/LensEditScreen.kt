@@ -79,6 +79,7 @@ import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.Increment
 import com.tommihirvonen.exifnotes.core.entities.Lens
 import com.tommihirvonen.exifnotes.screens.DropdownButton
+import com.tommihirvonen.exifnotes.screens.gear.ThreadSizeField
 import com.tommihirvonen.exifnotes.util.copy
 
 @Composable
@@ -111,6 +112,7 @@ fun FixedLensEditScreen(
         onMakeChange = lensViewModel::setMake,
         onModelChange = lensViewModel::setModel,
         onSerialNumberChange = lensViewModel::setSerialNumber,
+        onThreadSizeChange = lensViewModel::setThreadSize,
         onApertureIncrementsChange = lensViewModel::setApertureIncrements,
         onSetMaxAperture = lensViewModel::setMaxAperture,
         onSetMinAperture = lensViewModel::setMinAperture,
@@ -157,6 +159,7 @@ fun InterchangeableLensEditScreen(
         onMakeChange = lensViewModel::setMake,
         onModelChange = lensViewModel::setModel,
         onSerialNumberChange = lensViewModel::setSerialNumber,
+        onThreadSizeChange = lensViewModel::setThreadSize,
         onApertureIncrementsChange = lensViewModel::setApertureIncrements,
         onSetMaxAperture = lensViewModel::setMaxAperture,
         onSetMinAperture = lensViewModel::setMinAperture,
@@ -201,6 +204,7 @@ private fun LensEditContentPreview() {
         onMakeChange = {},
         onModelChange = {},
         onSerialNumberChange = {},
+        onThreadSizeChange = {},
         onApertureIncrementsChange = {},
         onSetMaxAperture = {},
         onSetMinAperture = {},
@@ -228,6 +232,7 @@ internal fun LensEditContent(
     onMakeChange: (String) -> Unit,
     onModelChange: (String) -> Unit,
     onSerialNumberChange: (String) -> Unit,
+    onThreadSizeChange: (Double?) -> Unit,
     onApertureIncrementsChange: (Increment) -> Unit,
     onSetMaxAperture: (String) -> Unit,
     onSetMinAperture: (String) -> Unit,
@@ -318,6 +323,7 @@ internal fun LensEditContent(
                         )
                     }
                 }
+                ThreadSizeField(lens.threadSize, onThreadSizeChange)
                 Column(modifier = Modifier.padding(top = 16.dp)) {
                     Text(
                         text = stringResource(R.string.ApertureIncrements),

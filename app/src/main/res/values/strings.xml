@@ -408,6 +408,7 @@
     <string name="Theme">Theme</string>
     <string name="ThirdPartyOpenSourceLicenses">Third party open source licenses</string>
     <string name="ThirdStop">⅓ stop</string>
+    <string name="ThreadSize">Thread size (mm)</string>
     <string name="Time">Time</string>
     <string name="TimeDeveloped">Time developed</string>
     <string name="TimeLoaded">Time loaded</string>

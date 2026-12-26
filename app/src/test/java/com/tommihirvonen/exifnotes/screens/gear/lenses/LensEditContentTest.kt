@@ -79,6 +79,7 @@ class LensEditContentTest {
         onMakeChange: (String) -> Unit = {},
         onModelChange: (String) -> Unit = {},
         onSerialNumberChange: (String) -> Unit = {},
+        onThreadSizeChange: (Double?) -> Unit = {},
         onApertureIncrementsChange: (Increment) -> Unit = {},
         onSetMaxAperture: (String) -> Unit = {},
         onSetMinAperture: (String) -> Unit = {},
@@ -104,6 +105,7 @@ class LensEditContentTest {
                     onMakeChange = onMakeChange,
                     onModelChange = onModelChange,
                     onSerialNumberChange = onSerialNumberChange,
+                    onThreadSizeChange = onThreadSizeChange,
                     onApertureIncrementsChange = onApertureIncrementsChange,
                     onSetMaxAperture = onSetMaxAperture,
                     onSetMinAperture = onSetMinAperture,
@@ -160,6 +162,19 @@ class LensEditContentTest {
     }
 
     @Test
+    fun threadSize_acceptsFractionalMillimetersAndCanBeCleared() {
+        val changes = mutableListOf<Double?>()
+        renderLensEdit(lens = Lens(threadSize = 52.0), onThreadSizeChange = { changes.add(it) })
+
+        val field = composeTestRule.onNodeWithText(context.getString(R.string.ThreadSize))
+        field.performScrollTo().performTextReplacement("0")
+        field.performTextReplacement("-52")
+        field.performTextReplacement("40,5")
+        field.performTextReplacement("")
+        assertEquals(listOf(40.5, null), changes)
+    }
+
+    @Test
     fun customApertureDialog_addsValueAndInvokesCallback() {
         var updatedValues: List<Float>? = null
         renderLensEdit(
@@ -207,6 +222,7 @@ class LensEditContentTest {
         composeTestRule.onNodeWithText(context.getString(R.string.Make)).assertDoesNotExist()
         composeTestRule.onNodeWithText(context.getString(R.string.Model)).assertDoesNotExist()
         composeTestRule.onNodeWithText(context.getString(R.string.SerialNumber)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.ThreadSize)).assertIsDisplayed()
         composeTestRule.onNodeWithText(context.getString(R.string.ApertureIncrements))
             .assertIsDisplayed()
     }

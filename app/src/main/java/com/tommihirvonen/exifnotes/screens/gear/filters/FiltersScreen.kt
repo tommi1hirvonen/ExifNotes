@@ -56,6 +56,7 @@ import com.tommihirvonen.exifnotes.core.entities.AttachmentType
 import com.tommihirvonen.exifnotes.core.entities.Camera
 import com.tommihirvonen.exifnotes.core.entities.Filter
 import com.tommihirvonen.exifnotes.core.entities.Lens
+import com.tommihirvonen.exifnotes.screens.gear.withThreadSize
 
 @Preview
 @Composable
@@ -147,7 +148,7 @@ private fun FilterCard(
             Column(
                 modifier = Modifier.padding(6.dp)
             ) {
-                Text(filter.name, style = MaterialTheme.typography.titleMedium)
+                Text(filter.name.withThreadSize(filter.threadSize), style = MaterialTheme.typography.titleMedium)
                 if (filter.isAccessory) {
                     Text(
                         if (filter.type.usesFactor) stringResource(
