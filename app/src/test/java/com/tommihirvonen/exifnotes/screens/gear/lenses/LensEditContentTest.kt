@@ -37,6 +37,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tommihirvonen.exifnotes.R
+import com.tommihirvonen.exifnotes.core.entities.AttachmentType
+import com.tommihirvonen.exifnotes.core.entities.Filter
 import com.tommihirvonen.exifnotes.core.entities.Increment
 import com.tommihirvonen.exifnotes.core.entities.Lens
 import org.junit.Assert.assertEquals
@@ -172,6 +174,38 @@ class LensEditContentTest {
         field.performTextReplacement("40,5")
         field.performTextReplacement("")
         assertEquals(listOf(40.5, null), changes)
+    }
+
+    @Test
+    fun selectMatchingThreadSizes_preservesManualLinksAndAllowsChangesBeforeConfirming() {
+        val lens = Lens(threadSize = 40.5, filterIds = hashSetOf(1L))
+        val filters = listOf(
+            Filter(id = 1, make = "Hoya", model = "ND", threadSize = 52.0),
+            Filter(id = 2, make = "Hoya", model = "ND", threadSize = 40.5),
+            Filter(id = 3, make = "Hoya", model = "UV", threadSize = 40.5),
+            Filter(id = 4, make = "Hoya", model = "Red"),
+            Filter(id = 5, make = "Hoya", model = "UV", threadSize = 58.0),
+            Filter(id = 6, make = "Nikon", model = "Hood", type = AttachmentType.Accessory, threadSize = 40.5)
+        )
+        var selected = emptyList<Filter>()
+        composeTestRule.setContent {
+            SelectCompatibleFiltersDialogContent(lens, filters, onDismiss = {}, onConfirm = { selected = it })
+        }
+
+        composeTestRule.onNodeWithText(context.getString(R.string.SelectMatchingThreadSizes)).performClick()
+        assertEquals(emptyList<Filter>(), selected)
+        composeTestRule.onNodeWithText("Hoya UV · Ø40.5 mm").performScrollTo().performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.OK)).performClick()
+        assertEquals(setOf(1L, 2L), selected.map(Filter::id).toSet())
+    }
+
+    @Test
+    fun unknownThreadSizes_doNotMatch() {
+        composeTestRule.setContent {
+            SelectCompatibleFiltersDialogContent(Lens(), listOf(Filter()), onDismiss = {}, onConfirm = {})
+        }
+
+        composeTestRule.onNodeWithText(context.getString(R.string.SelectMatchingThreadSizes)).assertDoesNotExist()
     }
 
     @Test
