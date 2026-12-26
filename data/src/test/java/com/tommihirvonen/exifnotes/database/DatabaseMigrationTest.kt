@@ -9,6 +9,7 @@ import com.tommihirvonen.exifnotes.core.entities.Filter
 import com.tommihirvonen.exifnotes.data.constants.*
 import com.tommihirvonen.exifnotes.data.integrity.ExifNotesIntegrityCheck
 import com.tommihirvonen.exifnotes.data.repositories.FilterRepository
+import com.tommihirvonen.exifnotes.data.repositories.LensRepository
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -42,7 +43,7 @@ class DatabaseMigrationTest {
         database = db
         val sqlite = db.writableDatabase
 
-        assertEquals(27, sqlite.version)
+        assertEquals(28, sqlite.version)
         for (table in listOf(TABLE_CAMERAS, TABLE_LENSES, TABLE_FILTERS, TABLE_ROLLS,
                 TABLE_FRAMES, TABLE_FILM_STOCKS, TABLE_LABELS, TABLE_LINK_ROLL_LABEL)) {
             assertTrue("Missing table $table", sqlite.rawQuery(
@@ -52,6 +53,8 @@ class DatabaseMigrationTest {
         assertTrue(ExifNotesIntegrityCheck(sqlite).runCheck())
         assertColumnExists(sqlite, TABLE_FILTERS, KEY_FILTER_TYPE)
         assertColumnExists(sqlite, TABLE_FILTERS, KEY_FILTER_FACTOR)
+        assertColumnExists(sqlite, TABLE_LENSES, KEY_LENS_THREAD_SIZE)
+        assertColumnExists(sqlite, TABLE_FILTERS, KEY_FILTER_THREAD_SIZE)
         assertColumnExists(sqlite, TABLE_FRAMES, KEY_TIME_ZONE_ID)
         assertColumnExists(sqlite, TABLE_FRAMES, KEY_UTC_OFFSET_SECONDS)
     }
@@ -162,7 +165,7 @@ class DatabaseMigrationTest {
         }
 
         val sqlite = upgradedDatabase()
-        assertEquals(27, sqlite.version)
+        assertEquals(28, sqlite.version)
         assertTrue(ExifNotesIntegrityCheck(sqlite).runCheck())
         sqlite.rawQuery("select $KEY_FILTER_MAKE, $KEY_FILTER_MODEL, $KEY_FILTER_TYPE, $KEY_FILTER_FACTOR from $TABLE_FILTERS where $KEY_FILTER_ID=7", null).use {
             assertTrue(it.moveToFirst())
@@ -193,11 +196,11 @@ class DatabaseMigrationTest {
     }
 
     @Test
-    fun upgrade_directly_from_25_to_27_preserves_rows_and_applies_all_migrations() {
+    fun upgrade_directly_from_25_to_28_preserves_rows_and_applies_all_migrations() {
         createVersion25StartingDatabase()
 
         val sqlite = upgradedDatabase()
-        assertEquals(27, sqlite.version)
+        assertEquals(28, sqlite.version)
         assertTrue(ExifNotesIntegrityCheck(sqlite).runCheck())
 
         assertColumnExists(sqlite, TABLE_FILTERS, KEY_FILTER_TYPE)
@@ -224,11 +227,48 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun upgrade_from_27_preserves_lens_filter_links_and_leaves_thread_sizes_unset() {
+        createVersion25StartingDatabase()
+        Database(context, 27).use { helper ->
+            val sqlite = helper.writableDatabase
+            assertColumnDoesNotExist(sqlite, TABLE_LENSES, KEY_LENS_THREAD_SIZE)
+            assertColumnDoesNotExist(sqlite, TABLE_FILTERS, KEY_FILTER_THREAD_SIZE)
+            val lensId = sqlite.insertOrThrow(TABLE_LENSES, null, ContentValues().apply {
+                put(KEY_LENS_MAKE, "Nikon")
+                put(KEY_LENS_MODEL, "Prime")
+                put(KEY_LENS_APERTURE_INCREMENTS, 0)
+            })
+            sqlite.insertOrThrow(TABLE_LINK_LENS_FILTER, null, ContentValues().apply {
+                put(KEY_LENS_ID, lensId)
+                put(KEY_FILTER_ID, 7L)
+            })
+        }
+
+        Database(context).use { helper ->
+            val lenses = LensRepository(helper)
+            val filters = FilterRepository(helper)
+            val lens = lenses.lenses.single()
+            val filter = filters.filters.single()
+            assertNull(lens.threadSize)
+            assertNull(filter.threadSize)
+            assertEquals(setOf(filter.id), lens.filterIds)
+            assertEquals(setOf(lens.id), filter.lensIds)
+
+            val updatedLens = lens.copy(threadSize = 40.5)
+            val updatedFilter = filter.copy(threadSize = 52.0)
+            lenses.updateLens(updatedLens)
+            filters.updateFilter(updatedFilter)
+            assertEquals(updatedLens, lenses.getLens(lens.id))
+            assertEquals(updatedFilter, filters.getFilter(filter.id))
+        }
+    }
+
+    @Test
     fun unsupported_database_version_throws_descriptive_error() {
         val error = assertThrows(IllegalArgumentException::class.java) {
             Database(context, 24)
         }
-        assertEquals("Historical database creation is supported from version 25 to 27", error.message)
+        assertEquals("Historical database creation is supported from version 25 to 28", error.message)
     }
 
     @Test

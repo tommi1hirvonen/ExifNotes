@@ -51,6 +51,7 @@ data class Filter(
         val type: AttachmentType = AttachmentType.Filter,
         @EncodeDefault
         val factor: Double = 1.0,
+        val threadSize: Double? = null,
         @Transient
         val lensIds: HashSet<Long> = HashSet()
 ) : Gear(), Comparable<Gear> {

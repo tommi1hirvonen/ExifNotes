@@ -48,6 +48,7 @@ internal class ExifNotesIntegrityCheck(db: SQLiteDatabase) : IntegrityCheck(db) 
             col(KEY_LENS_SERIAL_NO, TEXT)
             col(KEY_LENS_APERTURE_INCREMENTS, INT).notNull()
             col(KEY_LENS_CUSTOM_APERTURE_VALUES, TEXT)
+            col(KEY_LENS_THREAD_SIZE, TEXT)
         }
         table(TABLE_FILTERS) {
             col(KEY_FILTER_ID, INT).primaryKey().autoIncrement()
@@ -55,6 +56,7 @@ internal class ExifNotesIntegrityCheck(db: SQLiteDatabase) : IntegrityCheck(db) 
             col(KEY_FILTER_MODEL, TEXT).notNull()
             col(KEY_FILTER_TYPE, INT).notNull()
             col(KEY_FILTER_FACTOR, TEXT).notNull()
+            col(KEY_FILTER_THREAD_SIZE, TEXT)
         }
         table(TABLE_LINK_CAMERA_LENS) {
             col(KEY_CAMERA_ID, INT).notNull().primaryKey().foreignKey(TABLE_CAMERAS, CASCADE)

@@ -77,6 +77,7 @@ class LensRepository @Inject constructor(private val database: Database) {
             minFocalLength = row.getInt(KEY_LENS_MIN_FOCAL_LENGTH),
             maxFocalLength = row.getInt(KEY_LENS_MAX_FOCAL_LENGTH),
             apertureIncrements = row.getInt(KEY_LENS_APERTURE_INCREMENTS).let(Increment::from),
+            threadSize = row.getStringOrNull(KEY_LENS_THREAD_SIZE)?.toDoubleOrNull(),
             customApertureValues = row.getStringOrNull(KEY_LENS_CUSTOM_APERTURE_VALUES)
                 ?.let(Json::decodeFromString)
                 ?: emptyList(),
@@ -142,6 +143,7 @@ class LensRepository @Inject constructor(private val database: Database) {
         put(KEY_LENS_MIN_FOCAL_LENGTH, lens.minFocalLength)
         put(KEY_LENS_MAX_FOCAL_LENGTH, lens.maxFocalLength)
         put(KEY_LENS_APERTURE_INCREMENTS, lens.apertureIncrements.ordinal)
+        put(KEY_LENS_THREAD_SIZE, lens.threadSize)
         put(KEY_LENS_CUSTOM_APERTURE_VALUES, Json.encodeToString(lens.customApertureValues))
     }
 }
