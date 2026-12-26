@@ -147,6 +147,16 @@ class EditorViewModelTest {
     }
 
     @Test
+    fun filterEditorClearsThreadSizeWhenChangingToAnAccessory() {
+        val viewModel = FilterViewModel(0, false, fixture.filterRepository)
+        viewModel.setThreadSize(40.5)
+        viewModel.setType(AttachmentType.Filter)
+        assertEquals(40.5, viewModel.filter.value.threadSize)
+        viewModel.setType(AttachmentType.Accessory)
+        assertNull(viewModel.filter.value.threadSize)
+    }
+
+    @Test
     fun filterEditorAppliesTypeDefaultsAndValidatesFactorForAccessoryTypes() {
         val viewModel = FilterViewModel(0, true, fixture.filterRepository)
 

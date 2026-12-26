@@ -298,3 +298,8 @@ internal const val ALTER_TABLE_FILTERS_ADD_TYPE =
     "alter table $TABLE_FILTERS add column $KEY_FILTER_TYPE integer not null default 0;"
 internal const val ALTER_TABLE_FILTERS_ADD_FACTOR =
     "alter table $TABLE_FILTERS add column $KEY_FILTER_FACTOR text not null default '1.0';"
+
+internal const val ALTER_TABLE_LENSES_ADD_THREAD_SIZE =
+    "alter table $TABLE_LENSES add column $KEY_LENS_THREAD_SIZE text;"
+internal const val ALTER_TABLE_FILTERS_ADD_THREAD_SIZE =
+    "alter table $TABLE_FILTERS add column $KEY_FILTER_THREAD_SIZE text;"

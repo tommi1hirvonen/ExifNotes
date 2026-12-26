@@ -99,6 +99,10 @@ abstract class LensViewModel(
         _lens.value = _lens.value.copy(serialNumber = serialNumber)
     }
 
+    fun setThreadSize(value: Double?) {
+        _lens.value = _lens.value.copy(threadSize = value)
+    }
+
     fun setApertureIncrements(value: Increment) {
         _lens.value = _lens.value.copy(apertureIncrements = value)
         val values = getApertureValues(value)

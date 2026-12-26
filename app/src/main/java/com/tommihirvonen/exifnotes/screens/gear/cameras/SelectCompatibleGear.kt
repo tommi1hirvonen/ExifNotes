@@ -26,6 +26,7 @@ import com.tommihirvonen.exifnotes.core.entities.Camera
 import com.tommihirvonen.exifnotes.core.entities.Lens
 import com.tommihirvonen.exifnotes.screens.MultiChoiceDialog
 import com.tommihirvonen.exifnotes.screens.gear.GearViewModel
+import com.tommihirvonen.exifnotes.screens.gear.lenses.SelectCompatibleFiltersDialogContent
 
 @Composable
 fun CameraSelectCompatibleLensesDialog(
@@ -69,11 +70,9 @@ fun CameraSelectCompatibleFiltersDialog(
     onDismiss: () -> Unit
 ) {
     val filters = gearViewModel.filters.collectAsState()
-    MultiChoiceDialog(
-        title = stringResource(R.string.SelectCompatibleFilters),
-        initialItems = filters.value.associateWith { cameraLens.filterIds.contains(it.id) },
-        itemText = { it.name },
-        sortItemsBy = { it.name },
+    SelectCompatibleFiltersDialogContent(
+        lens = cameraLens,
+        filters = filters.value,
         onDismiss = onDismiss,
         onConfirm = { selectedFilters ->
             val added = selectedFilters.filterNot { cameraLens.filterIds.contains(it.id) }

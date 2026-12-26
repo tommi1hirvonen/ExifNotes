@@ -55,7 +55,7 @@ class RealSqliteSmokeTest {
         val db = Database(context).also { database = it }
         val sqlite = db.writableDatabase
 
-        assertEquals(27, sqlite.version)
+        assertEquals(28, sqlite.version)
         assertTrue(ExifNotesIntegrityCheck(sqlite).runCheck())
 
         val foreignKeys = sqlite.rawQuery("PRAGMA foreign_keys;", null).use { cursor ->
@@ -66,7 +66,7 @@ class RealSqliteSmokeTest {
     }
 
     @Test
-    fun upgradeDirectlyFrom25To27_preservesRowsAndAddsExpectedColumns() {
+    fun upgradeDirectlyFrom25To28_preservesRowsAndAddsExpectedColumns() {
         Database(context, 25).use { helper ->
             val sqlite = helper.writableDatabase
             sqlite.insert(TABLE_FILTERS, null, ContentValues().apply {
@@ -90,11 +90,11 @@ class RealSqliteSmokeTest {
         val db = Database(context).also { database = it }
         val sqlite = db.writableDatabase
 
-        assertEquals(27, sqlite.version)
+        assertEquals(28, sqlite.version)
         assertTrue(ExifNotesIntegrityCheck(sqlite).runCheck())
 
         sqlite.rawQuery(
-            "SELECT $KEY_FILTER_MAKE, $KEY_FILTER_MODEL, $KEY_FILTER_TYPE, $KEY_FILTER_FACTOR " +
+            "SELECT $KEY_FILTER_MAKE, $KEY_FILTER_MODEL, $KEY_FILTER_TYPE, $KEY_FILTER_FACTOR, $KEY_FILTER_THREAD_SIZE " +
                 "FROM $TABLE_FILTERS WHERE $KEY_FILTER_ID = 7",
             null
         ).use { cursor ->
@@ -103,6 +103,7 @@ class RealSqliteSmokeTest {
             assertEquals("ND", cursor.getString(1))
             assertEquals(0, cursor.getInt(2))
             assertEquals("1.0", cursor.getString(3))
+            assertTrue(cursor.isNull(4))
         }
 
         sqlite.rawQuery(

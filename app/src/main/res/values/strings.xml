@@ -384,6 +384,7 @@
     <string name="SelectCompatibleCameras">Select compatible cameras</string>
     <string name="SelectCompatibleFilters">Select compatible filters</string>
     <string name="SelectCompatibleLenses">Select compatible lenses</string>
+    <string name="SelectMatchingThreadSizes">Select matching thread sizes</string>
     <string name="SelectPictureFromGallery">Select from gallery</string>
     <string name="SerialNumber">Serial number</string>
     <string name="SetISO">Set ISO</string>
@@ -408,6 +409,7 @@
     <string name="Theme">Theme</string>
     <string name="ThirdPartyOpenSourceLicenses">Third party open source licenses</string>
     <string name="ThirdStop">⅓ stop</string>
+    <string name="ThreadSize">Thread size (mm)</string>
     <string name="Time">Time</string>
     <string name="TimeDeveloped">Time developed</string>
     <string name="TimeLoaded">Time loaded</string>

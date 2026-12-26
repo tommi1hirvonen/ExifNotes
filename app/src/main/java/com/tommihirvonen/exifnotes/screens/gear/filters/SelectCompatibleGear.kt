@@ -25,6 +25,7 @@ import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.Filter
 import com.tommihirvonen.exifnotes.screens.MultiChoiceDialog
 import com.tommihirvonen.exifnotes.screens.gear.GearViewModel
+import com.tommihirvonen.exifnotes.screens.gear.withThreadSize
 import com.tommihirvonen.exifnotes.util.LoadState
 
 @Composable
@@ -37,7 +38,8 @@ fun FilterSelectCompatibleLensesDialog(
     MultiChoiceDialog(
         title = stringResource(R.string.SelectCompatibleLenses),
         initialItems = lenses.value.associateWith { filter.lensIds.contains(it.id) },
-        itemText = { it.name },
+        matchingItems = lenses.value.filter(filter::matchesThreadSize),
+        itemText = { it.name.withThreadSize(it.threadSize) },
         sortItemsBy = { it.name },
         onDismiss = onDismiss,
         onConfirm = { selectedLenses ->
@@ -87,7 +89,8 @@ fun FilterSelectCompatibleCamerasDialog(
     MultiChoiceDialog(
         title = stringResource(R.string.SelectCompatibleCameras),
         initialItems = cameraLenses.associateWith { filter.lensIds.contains(it.second.id) },
-        itemText = { it.first.name },
+        matchingItems = cameraLenses.filter { filter.matchesThreadSize(it.second) },
+        itemText = { it.first.name.withThreadSize(it.second.threadSize) },
         sortItemsBy = { it.first.name },
         onDismiss = onDismiss,
         onConfirm = { selectedCameras ->
