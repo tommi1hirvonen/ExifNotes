@@ -240,6 +240,139 @@ class FrameViewModelTest {
     }
 
     @Test
+    fun changingNewFrameCountPreservesManuallySelectedTimeZone() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Manual time zone", date = date))
+        val previousFrame = fixture.frameRepository.addFrame(
+            Frame(
+                rollId = roll.id,
+                count = 1,
+                date = LocalDateTime.of(2024, 6, 7, 8, 0),
+                timeZoneId = "Europe/Helsinki",
+                utcOffsetSeconds = 10_800
+            )
+        )
+        fixture.frameRepository.addFrame(
+            Frame(
+                rollId = roll.id,
+                count = 3,
+                date = LocalDateTime.of(2024, 6, 7, 12, 0),
+                timeZoneId = "UTC",
+                utcOffsetSeconds = 0
+            )
+        )
+        val client = mockClient { error("No request expected") }
+        val viewModel = viewModelScopes.track(
+            frameViewModel(
+                rollId = roll.id,
+                frameId = -1,
+                timeZoneService = TimeZoneService(client, ""),
+                client = client,
+                previousFrameId = previousFrame.id,
+                frameCount = 2
+            )
+        )
+
+        viewModel.setTimeZone("America/New_York")
+        viewModel.setCount(4)
+
+        assertEquals(LocalDateTime.of(2024, 6, 7, 12, 5), viewModel.frame.value.date)
+        assertEquals("America/New_York", viewModel.frame.value.timeZoneId)
+        assertEquals(-14_400, viewModel.frame.value.utcOffsetSeconds)
+    }
+
+    @Test
+    fun changingNewFrameCountPreservesResolvedTimeZone() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Resolved time zone", date = date))
+        fixture.frameRepository.addFrame(
+            Frame(
+                rollId = roll.id,
+                count = 2,
+                date = LocalDateTime.of(2024, 6, 7, 12, 0),
+                timeZoneId = "UTC",
+                utcOffsetSeconds = 0
+            )
+        )
+        val client = mockClient {
+            respond(
+                """{"status":"OK","timeZoneId":"Europe/Helsinki","rawOffset":7200}""",
+                HttpStatusCode.OK,
+                headersOf("Content-Type", ContentType.Application.Json.toString())
+            )
+        }
+        val viewModel = viewModelScopes.track(
+            frameViewModel(
+                rollId = roll.id,
+                frameId = -1,
+                timeZoneService = TimeZoneService(client, "key"),
+                client = client,
+                frameCount = 1
+            )
+        )
+
+        viewModel.setLocation(LatLng(60.1699, 24.9384), "Helsinki")
+        awaitCondition {
+            !viewModel.isResolvingTimeZone.value &&
+                viewModel.frame.value.timeZoneId == "Europe/Helsinki"
+        }
+        viewModel.setCount(3)
+
+        assertEquals(LocalDateTime.of(2024, 6, 7, 12, 5), viewModel.frame.value.date)
+        assertEquals("Europe/Helsinki", viewModel.frame.value.timeZoneId)
+        assertEquals(10_800, viewModel.frame.value.utcOffsetSeconds)
+    }
+
+    @Test
+    fun changingNewFrameCountPreservesManuallyClearedTimeZone() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Cleared time zone", date = date))
+        val client = mockClient { error("No request expected") }
+        val viewModel = viewModelScopes.track(
+            frameViewModel(
+                rollId = roll.id,
+                frameId = -1,
+                timeZoneService = TimeZoneService(client, ""),
+                client = client
+            )
+        )
+
+        viewModel.setTimeZone(null)
+        viewModel.setCount(2)
+
+        assertEquals(null, viewModel.frame.value.timeZoneId)
+        assertEquals(null, viewModel.frame.value.utcOffsetSeconds)
+    }
+
+    @Test
+    fun changingNewFrameCountRecalculatesResolvedZoneOffsetAcrossDst() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "DST", date = date))
+        fixture.frameRepository.addFrame(
+            Frame(
+                rollId = roll.id,
+                count = 2,
+                date = LocalDateTime.of(2024, 3, 10, 3, 0),
+                timeZoneId = "America/New_York",
+                utcOffsetSeconds = -14_400
+            )
+        )
+        val client = mockClient { error("No request expected") }
+        val viewModel = viewModelScopes.track(
+            frameViewModel(
+                rollId = roll.id,
+                frameId = -1,
+                timeZoneService = TimeZoneService(client, ""),
+                client = client,
+                frameCount = 1
+            )
+        )
+
+        viewModel.setTimeZone("America/Chicago")
+        viewModel.setCount(3)
+
+        assertEquals(LocalDateTime.of(2024, 3, 10, 3, 5), viewModel.frame.value.date)
+        assertEquals("America/Chicago", viewModel.frame.value.timeZoneId)
+        assertEquals(-18_000, viewModel.frame.value.utcOffsetSeconds)
+    }
+
+    @Test
     fun conflictingNeighborDatesFallBackAndRequestReview() {
         val roll = fixture.rollRepository.addRoll(Roll(name = "Conflicting", date = date))
         val previousFrame = fixture.frameRepository.addFrame(

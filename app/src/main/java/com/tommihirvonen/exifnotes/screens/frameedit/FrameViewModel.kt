@@ -343,11 +343,15 @@ class FrameViewModel @AssistedInject constructor(
                     preferPreviousTimeZone = !locationService.isLocationUpdatesEnabled
                 )
                 _dateEstimateNeedsReview.value = dateEstimate.needsReview
-                updated = updated.copy(
-                    date = dateEstimate.date,
-                    timeZoneId = dateEstimate.timeZoneId,
-                    utcOffsetSeconds = dateEstimate.utcOffsetSeconds
-                )
+                updated = if (timeZoneResolved) {
+                    updated.copy(date = dateEstimate.date).withTimeZone(current.timeZoneId)
+                } else {
+                    updated.copy(
+                        date = dateEstimate.date,
+                        timeZoneId = dateEstimate.timeZoneId,
+                        utcOffsetSeconds = dateEstimate.utcOffsetSeconds
+                    )
+                }
             }
             _frame.value = updated.withInheritedFrameDetails(value, current)
         } else {
