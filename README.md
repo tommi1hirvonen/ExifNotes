@@ -30,10 +30,12 @@ The database backup does not include complementary pictures attached to frames. 
 
 ## Screenshots
 
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01.jpg" width="200" alt="Exif Notes roll list"/>
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02.jpg" width="200" alt="Exif Notes roll details"/>
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03.jpg" width="200" alt="Exif Notes frame details"/>
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/08.jpg" width="200" alt="Exif Notes lens details"/>
+<p>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01.jpg" width="200" alt="Exif Notes roll list"/>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02.jpg" width="200" alt="Exif Notes roll details"/>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03.jpg" width="200" alt="Exif Notes frame details"/>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/08.jpg" width="200" alt="Exif Notes lens details"/>
+</p>
 
 ## Links
 
