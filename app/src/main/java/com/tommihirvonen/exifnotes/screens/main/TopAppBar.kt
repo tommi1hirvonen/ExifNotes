@@ -120,6 +120,8 @@ private fun ActionModeAppBarPreview() {
     ActionModeAppBar(
         selectedRollsCount = 3,
         allRollsCount = 10,
+        hasArchivedRolls = false,
+        hasActiveRolls = true,
         hasFavoriteRolls = true,
         hasNonFavoriteRolls = false,
         onDeselectAll = {},
@@ -139,6 +141,8 @@ private fun ActionModeAppBarPreview() {
 fun ActionModeAppBar(
     selectedRollsCount: Int,
     allRollsCount: Int,
+    hasArchivedRolls: Boolean,
+    hasActiveRolls: Boolean,
     hasFavoriteRolls: Boolean,
     hasNonFavoriteRolls: Boolean,
     onDeselectAll: () -> Unit,
@@ -165,6 +169,8 @@ fun ActionModeAppBar(
         actions = {
             TopAppBarActionMenu(
                 selectedRollsCount = selectedRollsCount,
+                hasArchivedRolls = hasArchivedRolls,
+                hasActiveRolls = hasActiveRolls,
                 hasFavoriteRolls = hasFavoriteRolls,
                 hasNonFavoriteRolls = hasNonFavoriteRolls,
                 onEdit = onEdit,
@@ -252,6 +258,8 @@ private fun TopAppBarMenu(
 @Composable
 private fun TopAppBarActionMenu(
     selectedRollsCount: Int,
+    hasArchivedRolls: Boolean,
+    hasActiveRolls: Boolean,
     hasFavoriteRolls: Boolean,
     hasNonFavoriteRolls: Boolean,
     onEdit: () -> Unit,
@@ -287,22 +295,26 @@ private fun TopAppBarActionMenu(
         }
     }
     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.Archive)) },
-            leadingIcon = { Icon(Icons.Outlined.Archive, "") },
-            onClick = {
-                showMenu = false
-                onArchive()
-            }
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.Unarchive)) },
-            leadingIcon = { Icon(Icons.Outlined.Unarchive, "") },
-            onClick = {
-                showMenu = false
-                onUnarchive()
-            }
-        )
+        if (hasActiveRolls) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.Archive)) },
+                leadingIcon = { Icon(Icons.Outlined.Archive, "") },
+                onClick = {
+                    showMenu = false
+                    onArchive()
+                }
+            )
+        }
+        if (hasArchivedRolls) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.Unarchive)) },
+                leadingIcon = { Icon(Icons.Outlined.Unarchive, "") },
+                onClick = {
+                    showMenu = false
+                    onUnarchive()
+                }
+            )
+        }
         if (hasNonFavoriteRolls) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.AddToFavorites)) },

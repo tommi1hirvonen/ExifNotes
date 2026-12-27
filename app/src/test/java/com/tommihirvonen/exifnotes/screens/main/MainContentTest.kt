@@ -65,6 +65,8 @@ class MainContentTest {
         rollSortMode: RollSortMode = RollSortMode.Date,
         onRollClick: (Roll) -> Unit = {},
         onDelete: () -> Unit = {},
+        onArchive: () -> Unit = {},
+        onUnarchive: () -> Unit = {},
         onFavorite: () -> Unit = {},
         onUnfavorite: () -> Unit = {}
     ) {
@@ -92,8 +94,8 @@ class MainContentTest {
                     toggleRollSelectionNone = {},
                     onEdit = {},
                     onDelete = onDelete,
-                    onArchive = {},
-                    onUnarchive = {},
+                    onArchive = onArchive,
+                    onUnarchive = onUnarchive,
                     onFavorite = onFavorite,
                     onUnfavorite = onUnfavorite,
                     onAddLabels = {},
@@ -260,6 +262,66 @@ class MainContentTest {
         composeTestRule.onNodeWithText(context.getString(R.string.AddToFavorites))
             .assertIsDisplayed()
         composeTestRule.onNodeWithText(context.getString(R.string.RemoveFromFavorites))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun actionMode_whenOnlyActiveSelected_showsOnlyArchive_andInvokesCallback() {
+        val active = Roll(id = 1, name = "Active Roll", archived = false)
+        var archiveCount = 0
+        renderMain(
+            rolls = LoadState.Success(listOf(active)),
+            selectedRolls = hashSetOf(active),
+            onArchive = { archiveCount++ }
+        )
+
+        composeTestRule.onNodeWithTag("action_mode_more_button").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.Unarchive))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.Archive))
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(1, archiveCount)
+    }
+
+    @Test
+    fun actionMode_whenOnlyArchivedSelected_showsOnlyUnarchive_andInvokesCallback() {
+        val archived = Roll(id = 1, name = "Archived Roll", archived = true)
+        var unarchiveCount = 0
+        renderMain(
+            rollFilterMode = RollFilterMode.Archived,
+            rolls = LoadState.Success(listOf(archived)),
+            selectedRolls = hashSetOf(archived),
+            onUnarchive = { unarchiveCount++ }
+        )
+
+        composeTestRule.onNodeWithTag("action_mode_more_button").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.Archive))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.Unarchive))
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(1, unarchiveCount)
+    }
+
+    @Test
+    fun actionMode_whenMixedArchiveSelection_showsBothArchiveActions() {
+        val active = Roll(id = 1, name = "Active Roll", archived = false)
+        val archived = Roll(id = 2, name = "Archived Roll", archived = true)
+        renderMain(
+            rolls = LoadState.Success(listOf(active, archived)),
+            selectedRolls = hashSetOf(active, archived)
+        )
+
+        composeTestRule.onNodeWithTag("action_mode_more_button").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.Archive))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.Unarchive))
             .assertIsDisplayed()
     }
 }

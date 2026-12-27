@@ -206,6 +206,8 @@ fun MainContent(
                 ActionModeAppBar(
                     selectedRollsCount = selectedRolls.size,
                     allRollsCount = allRollsCount,
+                    hasArchivedRolls = selectedRolls.any { it.archived },
+                    hasActiveRolls = selectedRolls.any { !it.archived },
                     hasFavoriteRolls = selectedRolls.any { it.favorite },
                     hasNonFavoriteRolls = selectedRolls.any { !it.favorite },
                     onDeselectAll = toggleRollSelectionNone,
