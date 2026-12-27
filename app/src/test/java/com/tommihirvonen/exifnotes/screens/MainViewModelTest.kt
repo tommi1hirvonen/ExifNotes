@@ -97,6 +97,26 @@ class MainViewModelTest {
     }
 
     @Test
+    fun unfavoriteRollRemovesItFromFavoritesFilter() {
+        val favorite = fixture.rollRepository.addRoll(
+            Roll(name = "Favorite", date = date(2024, 2, 1), favorite = true)
+        )
+        val viewModel = viewModelScopes.track(
+            MainViewModel(application, fixture.rollRepository, fixture.labelRepository, EventBus())
+        )
+
+        viewModel.setRollFilterMode(RollFilterMode.Favorites)
+        awaitCondition { successRolls(viewModel).singleOrNull()?.id == favorite.id }
+
+        viewModel.toggleRollSelectionAll()
+        viewModel.submitRoll(favorite.copy(favorite = false))
+        viewModel.toggleRollSelectionNone()
+
+        awaitCondition { successRolls(viewModel).isEmpty() }
+        assertFalse(fixture.rollRepository.getRoll(favorite.id)?.favorite ?: true)
+    }
+
+    @Test
     fun submitAndDeleteRollAndLabelUpdateListsAndFrameCountEvents() = runBlocking {
         val eventBus = EventBus()
         val roll = fixture.rollRepository.addRoll(Roll(name = "Original", date = date(2024, 4, 1)))

@@ -64,7 +64,11 @@ class MainContentTest {
         selectedRolls: HashSet<Roll> = hashSetOf(),
         rollSortMode: RollSortMode = RollSortMode.Date,
         onRollClick: (Roll) -> Unit = {},
-        onDelete: () -> Unit = {}
+        onDelete: () -> Unit = {},
+        onArchive: () -> Unit = {},
+        onUnarchive: () -> Unit = {},
+        onFavorite: () -> Unit = {},
+        onUnfavorite: () -> Unit = {}
     ) {
         composeTestRule.setContent {
             MaterialTheme {
@@ -90,10 +94,10 @@ class MainContentTest {
                     toggleRollSelectionNone = {},
                     onEdit = {},
                     onDelete = onDelete,
-                    onArchive = {},
-                    onUnarchive = {},
-                    onFavorite = {},
-                    onUnfavorite = {},
+                    onArchive = onArchive,
+                    onUnarchive = onUnarchive,
+                    onFavorite = onFavorite,
+                    onUnfavorite = onUnfavorite,
                     onAddLabels = {},
                     onRemoveLabels = {}
                 )
@@ -199,5 +203,125 @@ class MainContentTest {
         composeTestRule.onNodeWithText(context.getString(R.string.OK)).performClick()
 
         assertEquals(1, deleteCount)
+    }
+
+    @Test
+    fun actionMode_whenOnlyFavoritesSelected_showsOnlyRemoveFromFavorites_andInvokesCallback() {
+        val favorite = Roll(id = 1, name = "Favorite Roll", favorite = true)
+        var unfavoriteCount = 0
+        renderMain(
+            rollFilterMode = RollFilterMode.Favorites,
+            rolls = LoadState.Success(listOf(favorite)),
+            selectedRolls = hashSetOf(favorite),
+            onUnfavorite = { unfavoriteCount++ }
+        )
+
+        composeTestRule.onNodeWithTag("action_mode_more_button").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.AddToFavorites))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.RemoveFromFavorites))
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(1, unfavoriteCount)
+    }
+
+    @Test
+    fun actionMode_whenOnlyNonFavoritesSelected_showsOnlyAddToFavorites_andInvokesCallback() {
+        val regular = Roll(id = 1, name = "Regular Roll", favorite = false)
+        var favoriteCount = 0
+        renderMain(
+            rolls = LoadState.Success(listOf(regular)),
+            selectedRolls = hashSetOf(regular),
+            onFavorite = { favoriteCount++ }
+        )
+
+        composeTestRule.onNodeWithTag("action_mode_more_button").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.RemoveFromFavorites))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.AddToFavorites))
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(1, favoriteCount)
+    }
+
+    @Test
+    fun actionMode_whenMixedFavoriteSelection_showsBothFavoriteActions() {
+        val favorite = Roll(id = 1, name = "Favorite Roll", favorite = true)
+        val regular = Roll(id = 2, name = "Regular Roll", favorite = false)
+        renderMain(
+            rolls = LoadState.Success(listOf(favorite, regular)),
+            selectedRolls = hashSetOf(favorite, regular)
+        )
+
+        composeTestRule.onNodeWithTag("action_mode_more_button").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.AddToFavorites))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.RemoveFromFavorites))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun actionMode_whenOnlyActiveSelected_showsOnlyArchive_andInvokesCallback() {
+        val active = Roll(id = 1, name = "Active Roll", archived = false)
+        var archiveCount = 0
+        renderMain(
+            rolls = LoadState.Success(listOf(active)),
+            selectedRolls = hashSetOf(active),
+            onArchive = { archiveCount++ }
+        )
+
+        composeTestRule.onNodeWithTag("action_mode_more_button").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.Unarchive))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.Archive))
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(1, archiveCount)
+    }
+
+    @Test
+    fun actionMode_whenOnlyArchivedSelected_showsOnlyUnarchive_andInvokesCallback() {
+        val archived = Roll(id = 1, name = "Archived Roll", archived = true)
+        var unarchiveCount = 0
+        renderMain(
+            rollFilterMode = RollFilterMode.Archived,
+            rolls = LoadState.Success(listOf(archived)),
+            selectedRolls = hashSetOf(archived),
+            onUnarchive = { unarchiveCount++ }
+        )
+
+        composeTestRule.onNodeWithTag("action_mode_more_button").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.Archive))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.Unarchive))
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(1, unarchiveCount)
+    }
+
+    @Test
+    fun actionMode_whenMixedArchiveSelection_showsBothArchiveActions() {
+        val active = Roll(id = 1, name = "Active Roll", archived = false)
+        val archived = Roll(id = 2, name = "Archived Roll", archived = true)
+        renderMain(
+            rolls = LoadState.Success(listOf(active, archived)),
+            selectedRolls = hashSetOf(active, archived)
+        )
+
+        composeTestRule.onNodeWithTag("action_mode_more_button").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.Archive))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.Unarchive))
+            .assertIsDisplayed()
     }
 }
