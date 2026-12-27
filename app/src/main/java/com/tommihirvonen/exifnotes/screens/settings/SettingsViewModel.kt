@@ -31,7 +31,6 @@ import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.data.Database
-import com.tommihirvonen.exifnotes.data.repositories.FrameRepository
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesExportWorker
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesImportWorker
 import com.tommihirvonen.exifnotes.util.packageInfo
@@ -47,7 +46,6 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val application: Application,
     private val database: Database,
-    private val frameRepository: FrameRepository,
     private val workScheduler: SettingsWorkScheduler,
     private val documentGateway: SettingsDocumentGateway
 ) : AndroidViewModel(application) {
@@ -172,12 +170,8 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun exportComplementaryPictures(destinationUri: Uri) {
-        val complementaryPictureFilenames = frameRepository
-            .complementaryPictureFilenames
-            .toTypedArray<String?>()
         val data = Data.Builder()
             .putString(ComplementaryPicturesExportWorker.TARGET_URI, destinationUri.toString())
-            .putStringArray(ComplementaryPicturesExportWorker.FILENAMES, complementaryPictureFilenames)
             .build()
         val request = OneTimeWorkRequestBuilder<ComplementaryPicturesExportWorker>()
             .setInputData(data)

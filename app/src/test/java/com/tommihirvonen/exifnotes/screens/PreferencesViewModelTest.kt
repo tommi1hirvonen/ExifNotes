@@ -41,6 +41,7 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.time.LocalDateTime
+import java.util.UUID
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -109,11 +110,7 @@ class PreferencesViewModelTest {
     }
 
     @Test
-    fun settingsSchedulesComplementaryPictureWorkersWithUriAndFilenames() {
-        val roll = fixture.rollRepository.addRoll(Roll(name = "Roll", date = LocalDateTime.now()))
-        fixture.frameRepository.addFrame(Frame(rollId = roll.id, count = 1, date = LocalDateTime.now(), pictureFilename = "photo1.jpg"))
-        fixture.frameRepository.addFrame(Frame(rollId = roll.id, count = 2, date = LocalDateTime.now(), pictureFilename = "photo2.jpg"))
-
+    fun settingsSchedulesComplementaryPictureWorkersWithUri() {
         val scheduler = RecordingScheduler()
         val documents = RecordingDocuments()
         val viewModel = settingsViewModel(scheduler, documents)
@@ -125,9 +122,33 @@ class PreferencesViewModelTest {
         assertEquals(2, scheduler.requests.size)
         val exportData = scheduler.requests[0].workSpec.input
         assertEquals(uri.toString(), exportData.getString(ComplementaryPicturesExportWorker.TARGET_URI))
-        assertArrayEquals(arrayOf("photo1.jpg", "photo2.jpg"), exportData.getStringArray(ComplementaryPicturesExportWorker.FILENAMES))
         val importData = scheduler.requests[1].workSpec.input
         assertEquals(uri.toString(), importData.getString(ComplementaryPicturesImportWorker.TARGET_URI))
+    }
+
+    @Test
+    fun settingsExportComplementaryPicturesHandlesManyFilenames() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Large Roll", date = LocalDateTime.now()))
+        repeat(1000) { index ->
+            fixture.frameRepository.addFrame(
+                Frame(
+                    rollId = roll.id,
+                    count = index + 1,
+                    date = LocalDateTime.now(),
+                    pictureFilename = "${UUID.randomUUID()}.jpg"
+                )
+            )
+        }
+
+        val scheduler = RecordingScheduler()
+        val viewModel = settingsViewModel(scheduler, RecordingDocuments())
+        val uri = android.net.Uri.parse("content://test/pictures")
+
+        viewModel.exportComplementaryPictures(uri)
+
+        assertEquals(1, scheduler.requests.size)
+        val exportData = scheduler.requests[0].workSpec.input
+        assertEquals(uri.toString(), exportData.getString(ComplementaryPicturesExportWorker.TARGET_URI))
     }
 
     @Test
@@ -247,7 +268,7 @@ class PreferencesViewModelTest {
     }
 
     private fun settingsViewModel(scheduler: RecordingScheduler, documents: RecordingDocuments) =
-        SettingsViewModel(application, fixture.database, fixture.frameRepository, scheduler, documents)
+        SettingsViewModel(application, fixture.database, scheduler, documents)
 
     private class RecordingDocuments : SettingsDocumentGateway {
         var name: String? = "backup.db"
