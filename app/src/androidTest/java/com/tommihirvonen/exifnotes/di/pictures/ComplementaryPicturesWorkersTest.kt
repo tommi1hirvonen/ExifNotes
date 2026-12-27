@@ -25,6 +25,16 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.ListenableWorker.Result
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
+import com.tommihirvonen.exifnotes.core.entities.Frame
+import com.tommihirvonen.exifnotes.core.entities.Roll
+import com.tommihirvonen.exifnotes.data.Database
+import com.tommihirvonen.exifnotes.data.repositories.CameraRepository
+import com.tommihirvonen.exifnotes.data.repositories.FilmStockRepository
+import com.tommihirvonen.exifnotes.data.repositories.FilterRepository
+import com.tommihirvonen.exifnotes.data.repositories.FrameRepository
+import com.tommihirvonen.exifnotes.data.repositories.LabelRepository
+import com.tommihirvonen.exifnotes.data.repositories.LensRepository
+import com.tommihirvonen.exifnotes.data.repositories.RollRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -37,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.FileOutputStream
+import java.time.LocalDateTime
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -48,12 +59,24 @@ class ComplementaryPicturesWorkersTest {
     private lateinit var context: Context
     private lateinit var picturesDir: File
     private lateinit var tempDir: File
+    private lateinit var database: Database
+    private lateinit var rollRepository: RollRepository
+    private lateinit var frameRepository: FrameRepository
     private val createdPictureFiles = mutableListOf<File>()
+    private val createdRolls = mutableListOf<Roll>()
     private var preExistingExternalCacheFiles: Set<String> = emptySet()
 
     @Before
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
+        database = Database(context)
+        val filterRepository = FilterRepository(database)
+        val lensRepository = LensRepository(database)
+        val cameraRepository = CameraRepository(database, lensRepository)
+        val labelRepository = LabelRepository(database)
+        val filmStockRepository = FilmStockRepository(database)
+        rollRepository = RollRepository(database, cameraRepository, labelRepository, filmStockRepository)
+        frameRepository = FrameRepository(database, filterRepository, lensRepository)
         val dir = ComplementaryPicturesDirectoryProvider(context).directory
         assertNotNull("External pictures directory should be available", dir)
         picturesDir = dir!!
@@ -72,19 +95,32 @@ class ComplementaryPicturesWorkersTest {
 
     @After
     fun tearDown() {
+        if (::rollRepository.isInitialized) {
+            createdRolls.forEach { roll ->
+                rollRepository.deleteRoll(roll)
+            }
+            createdRolls.clear()
+        }
+        if (::database.isInitialized) {
+            database.close()
+        }
         createdPictureFiles.forEach { file ->
             if (file.exists()) {
                 file.delete()
             }
         }
         createdPictureFiles.clear()
-        tempDir.deleteRecursively()
-        context.externalCacheDir?.listFiles()?.forEach { file ->
-            if (file.name !in preExistingExternalCacheFiles &&
-                (file.name.startsWith("complementary_pictures") || file.name.startsWith("pictures")) &&
-                file.name.endsWith(".zip")
-            ) {
-                file.delete()
+        if (::tempDir.isInitialized) {
+            tempDir.deleteRecursively()
+        }
+        if (::context.isInitialized) {
+            context.externalCacheDir?.listFiles()?.forEach { file ->
+                if (file.name !in preExistingExternalCacheFiles &&
+                    (file.name.startsWith("complementary_pictures") || file.name.startsWith("pictures")) &&
+                    file.name.endsWith(".zip")
+                ) {
+                    file.delete()
+                }
             }
         }
     }
@@ -97,9 +133,13 @@ class ComplementaryPicturesWorkersTest {
         val pic2 = createPictureFile("test_export_2_${UUID.randomUUID()}.jpg", bytes2)
         val unrequested = createPictureFile("test_export_skip_${UUID.randomUUID()}.jpg", byteArrayOf(9, 9))
 
+        val roll = rollRepository.addRoll(Roll(name = "Export test ${UUID.randomUUID()}", date = LocalDateTime.now()))
+        createdRolls.add(roll)
+        frameRepository.addFrame(Frame(rollId = roll.id, count = 1, date = LocalDateTime.now(), pictureFilename = pic1.name))
+        frameRepository.addFrame(Frame(rollId = roll.id, count = 2, date = LocalDateTime.now(), pictureFilename = pic2.name))
+
         val targetZip = File(tempDir, "export_target.zip")
         val inputData = workDataOf(
-            ComplementaryPicturesExportWorker.FILENAMES to arrayOf(pic1.name, pic2.name),
             ComplementaryPicturesExportWorker.TARGET_URI to targetZip.toUri().toString()
         )
         val worker = TestListenableWorkerBuilder<ComplementaryPicturesExportWorker>(context)
@@ -121,27 +161,64 @@ class ComplementaryPicturesWorkersTest {
     }
 
     @Test
-    fun exportWorker_missingFilenamesInput_returnsFailure() = runBlocking {
-        val targetZip = File(tempDir, "missing_filenames.zip")
-        val worker = TestListenableWorkerBuilder<ComplementaryPicturesExportWorker>(context)
-            .setInputData(
-                workDataOf(ComplementaryPicturesExportWorker.TARGET_URI to targetZip.toUri().toString())
+    fun exportWorker_exportsExistingFilesWhenDatabaseHasManyDanglingLinks() = runBlocking {
+        val bytes1 = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 11, 12, 13)
+        val bytes2 = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 21, 22, 23)
+        val pic1 = createPictureFile("test_export_dangling_1_${UUID.randomUUID()}.jpg", bytes1)
+        val pic2 = createPictureFile("test_export_dangling_2_${UUID.randomUUID()}.jpg", bytes2)
+        val unrequested = createPictureFile("test_export_dangling_skip_${UUID.randomUUID()}.jpg", byteArrayOf(9, 9))
+
+        val roll = rollRepository.addRoll(Roll(name = "Dangling links test ${UUID.randomUUID()}", date = LocalDateTime.now()))
+        createdRolls.add(roll)
+        frameRepository.addFrame(Frame(rollId = roll.id, count = 1, date = LocalDateTime.now(), pictureFilename = pic1.name))
+        frameRepository.addFrame(Frame(rollId = roll.id, count = 2, date = LocalDateTime.now(), pictureFilename = pic2.name))
+        repeat(498) { index ->
+            frameRepository.addFrame(
+                Frame(
+                    rollId = roll.id,
+                    count = index + 3,
+                    date = LocalDateTime.now(),
+                    pictureFilename = "dangling_${UUID.randomUUID()}.jpg"
+                )
             )
+        }
+
+        val targetZip = File(tempDir, "export_dangling_target.zip")
+        val worker = TestListenableWorkerBuilder<ComplementaryPicturesExportWorker>(context)
+            .setInputData(workDataOf(ComplementaryPicturesExportWorker.TARGET_URI to targetZip.toUri().toString()))
             .setRunAttemptCount(0)
             .build()
 
         val result = worker.doWork()
 
-        assertEquals(Result.failure(), result)
+        assertEquals(Result.success(), result)
+        assertTrue("Target zip should exist", targetZip.exists())
+        ZipFile(targetZip).use { zip ->
+            val names = zip.entries().asSequence().map { it.name }.toSet()
+            assertEquals(setOf(pic1.name, pic2.name), names)
+            assertFalse(names.contains(unrequested.name))
+            assertArrayEquals(bytes1, zip.getInputStream(zip.getEntry(pic1.name)).readBytes())
+            assertArrayEquals(bytes2, zip.getInputStream(zip.getEntry(pic2.name)).readBytes())
+        }
     }
 
     @Test
     fun exportWorker_noMatchingFiles_returnsSuccess() = runBlocking {
+        val roll = rollRepository.addRoll(Roll(name = "No match test ${UUID.randomUUID()}", date = LocalDateTime.now()))
+        createdRolls.add(roll)
+        frameRepository.addFrame(
+            Frame(
+                rollId = roll.id,
+                count = 1,
+                date = LocalDateTime.now(),
+                pictureFilename = "nonexistent_${UUID.randomUUID()}.jpg"
+            )
+        )
+
         val targetZip = File(tempDir, "no_match.zip")
         val worker = TestListenableWorkerBuilder<ComplementaryPicturesExportWorker>(context)
             .setInputData(
                 workDataOf(
-                    ComplementaryPicturesExportWorker.FILENAMES to arrayOf("nonexistent_${UUID.randomUUID()}.jpg"),
                     ComplementaryPicturesExportWorker.TARGET_URI to targetZip.toUri().toString()
                 )
             )
@@ -156,11 +233,7 @@ class ComplementaryPicturesWorkersTest {
 
     @Test
     fun exportWorker_missingTargetUri_returnsFailure() = runBlocking {
-        val pic = createPictureFile("test_export_no_uri_${UUID.randomUUID()}.jpg", byteArrayOf(1, 2, 3))
         val worker = TestListenableWorkerBuilder<ComplementaryPicturesExportWorker>(context)
-            .setInputData(
-                workDataOf(ComplementaryPicturesExportWorker.FILENAMES to arrayOf(pic.name))
-            )
             .setRunAttemptCount(0)
             .build()
 

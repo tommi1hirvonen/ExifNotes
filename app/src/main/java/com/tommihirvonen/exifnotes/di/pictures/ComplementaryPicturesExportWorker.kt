@@ -37,6 +37,11 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.tommihirvonen.exifnotes.R
+import com.tommihirvonen.exifnotes.data.repositories.FrameRepository
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.*
@@ -50,7 +55,12 @@ class ComplementaryPicturesExportWorker(
 
     companion object {
         const val TARGET_URI = "TARGET_URI"
-        const val FILENAMES = "FILENAMES"
+    }
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface ExportWorkerEntryPoint {
+        fun frameRepository(): FrameRepository
     }
 
     private val complementaryPicturesDirectoryProvider =
@@ -102,12 +112,16 @@ class ComplementaryPicturesExportWorker(
             return Result.failure()
         }
 
-        val complementaryPictureFilenames = inputData.getStringArray(FILENAMES)
+        val targetUri = inputData.getString(TARGET_URI)?.toUri()
             ?: return Result.failure()
+        val frameRepository = EntryPointAccessors
+            .fromApplication(applicationContext, ExportWorkerEntryPoint::class.java)
+            .frameRepository()
+        val complementaryPictureFilenames = frameRepository.complementaryPictureFilenames.toSet()
         val picturesDirectory = complementaryPicturesDirectoryProvider.directory
             ?: return Result.failure()
         val filenameFilter = FilenameFilter { _: File?, s: String? ->
-            complementaryPictureFilenames.contains(s)
+            s in complementaryPictureFilenames
         }
         val pictureFiles = picturesDirectory.listFiles(filenameFilter)
         if (pictureFiles.isNullOrEmpty()) {
@@ -136,8 +150,6 @@ class ComplementaryPicturesExportWorker(
                 }
             }
 
-            val targetUri = inputData.getString(TARGET_URI)?.toUri()
-                ?: return@withContext Result.failure() to false
             val targetOutputStream = applicationContext.contentResolver.openOutputStream(targetUri)
 
             val tempInputStream = FileInputStream(tempFile)
