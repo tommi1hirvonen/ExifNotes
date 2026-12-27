@@ -120,6 +120,8 @@ private fun ActionModeAppBarPreview() {
     ActionModeAppBar(
         selectedRollsCount = 3,
         allRollsCount = 10,
+        hasFavoriteRolls = true,
+        hasNonFavoriteRolls = false,
         onDeselectAll = {},
         onSelectAll = {},
         onDelete = {},
@@ -137,6 +139,8 @@ private fun ActionModeAppBarPreview() {
 fun ActionModeAppBar(
     selectedRollsCount: Int,
     allRollsCount: Int,
+    hasFavoriteRolls: Boolean,
+    hasNonFavoriteRolls: Boolean,
     onDeselectAll: () -> Unit,
     onSelectAll: () -> Unit,
     onDelete: () -> Unit,
@@ -161,6 +165,8 @@ fun ActionModeAppBar(
         actions = {
             TopAppBarActionMenu(
                 selectedRollsCount = selectedRollsCount,
+                hasFavoriteRolls = hasFavoriteRolls,
+                hasNonFavoriteRolls = hasNonFavoriteRolls,
                 onEdit = onEdit,
                 onSelectAll = onSelectAll,
                 onDelete = onDelete,
@@ -246,6 +252,8 @@ private fun TopAppBarMenu(
 @Composable
 private fun TopAppBarActionMenu(
     selectedRollsCount: Int,
+    hasFavoriteRolls: Boolean,
+    hasNonFavoriteRolls: Boolean,
     onEdit: () -> Unit,
     onSelectAll: () -> Unit,
     onDelete: () -> Unit,
@@ -271,7 +279,10 @@ private fun TopAppBarActionMenu(
         ) {
             Icon(Icons.Outlined.DeleteOutline, "")
         }
-        IconButton(onClick = { showMenu = true }) {
+        IconButton(
+            modifier = Modifier.testTag("action_mode_more_button"),
+            onClick = { showMenu = true }
+        ) {
             Icon(Icons.Outlined.MoreVert, "")
         }
     }
@@ -292,22 +303,26 @@ private fun TopAppBarActionMenu(
                 onUnarchive()
             }
         )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.AddToFavorites)) },
-            leadingIcon = { Icon(Icons.Filled.Favorite, "") },
-            onClick = {
-                showMenu = false
-                onFavorite()
-            }
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.RemoveFromFavorites)) },
-            leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, "") },
-            onClick = {
-                showMenu = false
-                onUnfavorite()
-            }
-        )
+        if (hasNonFavoriteRolls) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.AddToFavorites)) },
+                leadingIcon = { Icon(Icons.Filled.Favorite, "") },
+                onClick = {
+                    showMenu = false
+                    onFavorite()
+                }
+            )
+        }
+        if (hasFavoriteRolls) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.RemoveFromFavorites)) },
+                leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, "") },
+                onClick = {
+                    showMenu = false
+                    onUnfavorite()
+                }
+            )
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.AddLabels)) },
             leadingIcon = { Icon(Icons.Outlined.NewLabel, "") },

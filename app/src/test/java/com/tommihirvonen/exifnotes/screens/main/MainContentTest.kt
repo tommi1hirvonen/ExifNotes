@@ -64,7 +64,9 @@ class MainContentTest {
         selectedRolls: HashSet<Roll> = hashSetOf(),
         rollSortMode: RollSortMode = RollSortMode.Date,
         onRollClick: (Roll) -> Unit = {},
-        onDelete: () -> Unit = {}
+        onDelete: () -> Unit = {},
+        onFavorite: () -> Unit = {},
+        onUnfavorite: () -> Unit = {}
     ) {
         composeTestRule.setContent {
             MaterialTheme {
@@ -92,8 +94,8 @@ class MainContentTest {
                     onDelete = onDelete,
                     onArchive = {},
                     onUnarchive = {},
-                    onFavorite = {},
-                    onUnfavorite = {},
+                    onFavorite = onFavorite,
+                    onUnfavorite = onUnfavorite,
                     onAddLabels = {},
                     onRemoveLabels = {}
                 )
@@ -199,5 +201,65 @@ class MainContentTest {
         composeTestRule.onNodeWithText(context.getString(R.string.OK)).performClick()
 
         assertEquals(1, deleteCount)
+    }
+
+    @Test
+    fun actionMode_whenOnlyFavoritesSelected_showsOnlyRemoveFromFavorites_andInvokesCallback() {
+        val favorite = Roll(id = 1, name = "Favorite Roll", favorite = true)
+        var unfavoriteCount = 0
+        renderMain(
+            rollFilterMode = RollFilterMode.Favorites,
+            rolls = LoadState.Success(listOf(favorite)),
+            selectedRolls = hashSetOf(favorite),
+            onUnfavorite = { unfavoriteCount++ }
+        )
+
+        composeTestRule.onNodeWithTag("action_mode_more_button").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.AddToFavorites))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.RemoveFromFavorites))
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(1, unfavoriteCount)
+    }
+
+    @Test
+    fun actionMode_whenOnlyNonFavoritesSelected_showsOnlyAddToFavorites_andInvokesCallback() {
+        val regular = Roll(id = 1, name = "Regular Roll", favorite = false)
+        var favoriteCount = 0
+        renderMain(
+            rolls = LoadState.Success(listOf(regular)),
+            selectedRolls = hashSetOf(regular),
+            onFavorite = { favoriteCount++ }
+        )
+
+        composeTestRule.onNodeWithTag("action_mode_more_button").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.RemoveFromFavorites))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.AddToFavorites))
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(1, favoriteCount)
+    }
+
+    @Test
+    fun actionMode_whenMixedFavoriteSelection_showsBothFavoriteActions() {
+        val favorite = Roll(id = 1, name = "Favorite Roll", favorite = true)
+        val regular = Roll(id = 2, name = "Regular Roll", favorite = false)
+        renderMain(
+            rolls = LoadState.Success(listOf(favorite, regular)),
+            selectedRolls = hashSetOf(favorite, regular)
+        )
+
+        composeTestRule.onNodeWithTag("action_mode_more_button").performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.AddToFavorites))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.RemoveFromFavorites))
+            .assertIsDisplayed()
     }
 }
