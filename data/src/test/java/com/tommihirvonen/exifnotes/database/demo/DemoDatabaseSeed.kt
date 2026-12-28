@@ -777,6 +777,12 @@ internal object DemoDatabaseSeed {
             Waypoint(60.1802, 24.9265, "Hesperia Park, Helsinki", "Overcast walkway with benches"),
             Waypoint(60.1710, 24.9247, "Etu-Töölö, Museokatu, Helsinki", "Warm yellow apartment block")
         )
+        val samplePictures = mapOf(
+            1 to "demo-helsinki-autumn-01.jpg",
+            2 to "demo-helsinki-autumn-02.jpg",
+            3 to "demo-helsinki-autumn-03.jpg",
+            4 to "demo-helsinki-autumn-04.jpg"
+        )
         for (i in 1..12) {
             val wp = waypoints[(i - 1) % waypoints.size]
             val jitter = ((i - 1) / waypoints.size) * 0.0004
@@ -796,6 +802,7 @@ internal object DemoDatabaseSeed {
                     focalLength = lens.minFocalLength,
                     noOfExposures = 1,
                     flashUsed = false,
+                    pictureFilename = samplePictures[i],
                     lightSource = if (i % 2 == 0) LightSource.Cloudy else LightSource.Daylight,
                     lens = lens,
                     filters = if (i == 5) listOf(gear.hoyaCpl) else emptyList()

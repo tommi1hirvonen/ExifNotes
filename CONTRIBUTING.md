@@ -86,6 +86,33 @@ Core, data, and app JVM unit tests use Robolectric with Android resources enable
 
 The `CREATE_*` statements define the frozen v25 baseline. Do not change them for later schema versions; add schema changes as migrations in `Database.onUpgrade` and increment `DATABASE_VERSION`. Migration guards should check both `oldVersion` and `newVersion`. Fresh databases replay migrations from the baseline, so the migration tests cover the same path used by new installs.
 
+### Demo and test database
+
+The repository includes a deterministic demo dataset for manual testing and feature demos. Instead of committing a binary `.db` snapshot that could drift behind schema migrations, the database is built on demand through the production schema and `:data` repositories (`DemoDatabaseSeed` and `DemoDatabaseGeneratorTest`), validated with `ExifNotesIntegrityCheck`, and written to `data/build/demo/exifnotes-demo.db` (gitignored).
+
+It includes:
+- 4 cameras: Nikon FM2, Canon A-1, Olympus XA (fixed lens), and Hasselblad 500C/M (120 6×6).
+- 8 interchangeable lenses (including a zoom lens and custom aperture values) plus the Olympus XA's fixed lens.
+- 8 filters and accessories covering every `AttachmentType` (filters, lens hood, teleconverter, focal reducer, extension tube).
+- Pre-added film stocks plus 1 custom stock, 8 labels, and 7 rolls (206 frames) with GPS routes, time zones, multiple exposures, flash, and all `LightSource` values.
+- 4 sample complementary pictures in [`demo/pictures/`](demo/pictures/README.md) attached to *Helsinki Autumn (In Progress)*.
+
+Generate the database without an emulator:
+
+```bash
+./gradlew :data:generateDemoDatabase       # macOS / Linux
+.\gradlew.bat :data:generateDemoDatabase   # Windows
+```
+
+To generate and load both the database and complementary pictures onto a running emulator or device, use the helper scripts in [`scripts/`](scripts/README.md):
+
+```bash
+./scripts/load-demo-db.sh                  # macOS / Linux (debuggable build)
+.\scripts\load-demo-db.ps1                 # Windows (debuggable build)
+```
+
+Use `--push-only` / `-PushOnly` for release builds or to test the in-app **Settings → Import database** and **Settings → Import complementary pictures** flows from Downloads.
+
 ### Project structure
 
 - `:app` — Android application, Compose screens, platform integrations, background work and exports.

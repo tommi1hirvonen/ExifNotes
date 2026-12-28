@@ -6,6 +6,8 @@ MAIN_ACTIVITY="$PACKAGE_NAME/.MainActivity"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 DB_PATH="$REPO_ROOT/data/build/demo/exifnotes-demo.db"
+PICTURES_DIR="$REPO_ROOT/demo/pictures"
+PICTURES_ZIP_PATH="$REPO_ROOT/data/build/demo/exifnotes-demo-pictures.zip"
 
 SKIP_BUILD=false
 PUSH_ONLY=false
@@ -96,8 +98,23 @@ if [[ "$PUSH_ONLY" == true ]]; then
   TARGET_PATH="/sdcard/Download/exifnotes-demo.db"
   echo "Pushing demo database to $TARGET_PATH..."
   "${ADB[@]}" push "$DB_PATH" "$TARGET_PATH"
+
+  if [[ -d "$PICTURES_DIR" ]] && compgen -G "$PICTURES_DIR/*.jpg" >/dev/null; then
+    if command -v zip >/dev/null 2>&1; then
+      rm -f "$PICTURES_ZIP_PATH"
+      (cd "$PICTURES_DIR" && zip -j "$PICTURES_ZIP_PATH" ./*.jpg >/dev/null)
+      TARGET_ZIP="/sdcard/Download/exifnotes-demo-pictures.zip"
+      echo "Pushing demo complementary pictures zip to $TARGET_ZIP..."
+      "${ADB[@]}" push "$PICTURES_ZIP_PATH" "$TARGET_ZIP"
+    else
+      echo "Warning: 'zip' not found on PATH; skipping complementary pictures zip." >&2
+    fi
+  fi
+
   echo ""
-  echo "Done! Open Exif Notes -> Settings -> Import database and select exifnotes-demo.db from Downloads."
+  echo "Done! Open Exif Notes -> Settings:"
+  echo "  1. Import database -> select exifnotes-demo.db from Downloads."
+  echo "  2. Import complementary pictures -> select exifnotes-demo-pictures.zip from Downloads."
   exit 0
 fi
 
@@ -110,5 +127,18 @@ if ! "${ADB[@]}" shell "run-as $PACKAGE_NAME sh -c 'mkdir -p databases && rm -f 
   exit 1
 fi
 "${ADB[@]}" shell rm -f /data/local/tmp/filmnotes.db >/dev/null 2>&1 || true
+
+if [[ -d "$PICTURES_DIR" ]] && compgen -G "$PICTURES_DIR/*.jpg" >/dev/null; then
+  DEVICE_PICTURES_DIR="/sdcard/Android/data/$PACKAGE_NAME/files/Pictures"
+  echo "Pushing complementary pictures to $DEVICE_PICTURES_DIR..."
+  if "${ADB[@]}" shell mkdir -p "$DEVICE_PICTURES_DIR"; then
+    for jpg in "$PICTURES_DIR"/*.jpg; do
+      "${ADB[@]}" push "$jpg" "$DEVICE_PICTURES_DIR/$(basename "$jpg")"
+    done
+  else
+    echo "Warning: Could not create $DEVICE_PICTURES_DIR; skipping pictures push." >&2
+  fi
+fi
+
 "${ADB[@]}" shell am start -n "$MAIN_ACTIVITY"
 echo "Demo database loaded and $PACKAGE_NAME launched."

@@ -131,6 +131,22 @@ class DemoDatabaseGeneratorTest {
         assertTrue(allFrames.any { it.filters.any { f -> f.type == AttachmentType.ExtensionTube } })
         assertTrue(allFrames.any { it.filters.any { f -> f.type == AttachmentType.Accessory } })
 
+        // Complementary pictures referenced by frames exist in repo demo/pictures/
+        val expectedPictures = setOf(
+            "demo-helsinki-autumn-01.jpg",
+            "demo-helsinki-autumn-02.jpg",
+            "demo-helsinki-autumn-03.jpg",
+            "demo-helsinki-autumn-04.jpg"
+        )
+        assertEquals(expectedPictures, allFrames.mapNotNull { it.pictureFilename }.toSet())
+        assertEquals(expectedPictures, dbFixture.frameRepository.complementaryPictureFilenames.toSet())
+        val picturesDir = File("../demo/pictures")
+        expectedPictures.forEach { filename ->
+            val file = File(picturesDir, filename)
+            assertTrue("Expected demo picture at ${file.path}", file.exists() && file.length() > 0L)
+            assertEquals("Demo picture must be a JPEG", "jpg", file.extension.lowercase())
+        }
+
         // Close cleanly and verify round-trip import via Database.importDatabase
         val sourceDbFile = dbFixture.database.getDatabaseFile()
         dbFixture.close()

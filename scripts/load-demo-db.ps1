@@ -10,6 +10,8 @@ $packageName = "com.tommihirvonen.exifnotes"
 $mainActivity = "$packageName/.MainActivity"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $dbPath = Join-Path $repoRoot "data\build\demo\exifnotes-demo.db"
+$picturesDir = Join-Path $repoRoot "demo\pictures"
+$picturesZipPath = Join-Path $repoRoot "data\build\demo\exifnotes-demo-pictures.zip"
 
 if (-not $SkipBuild) {
     Write-Host "Generating demo database..."
@@ -82,8 +84,23 @@ if ($PushOnly) {
     Write-Host "Pushing demo database to $targetPath..."
     & $adbPath @adbArgs push $dbPath $targetPath
     if ($LASTEXITCODE -ne 0) { throw "adb push failed." }
+
+    if (Test-Path $picturesDir) {
+        $jpgs = Get-ChildItem -Path $picturesDir -Filter *.jpg
+        if ($jpgs.Count -gt 0) {
+            if (Test-Path $picturesZipPath) { Remove-Item $picturesZipPath -Force }
+            Compress-Archive -Path $jpgs.FullName -DestinationPath $picturesZipPath
+            $targetZip = "/sdcard/Download/exifnotes-demo-pictures.zip"
+            Write-Host "Pushing demo complementary pictures zip to $targetZip..."
+            & $adbPath @adbArgs push $picturesZipPath $targetZip
+            if ($LASTEXITCODE -ne 0) { throw "adb push of pictures zip failed." }
+        }
+    }
+
     Write-Host ""
-    Write-Host "Done! Open Exif Notes -> Settings -> Import database and select exifnotes-demo.db from Downloads."
+    Write-Host "Done! Open Exif Notes -> Settings:"
+    Write-Host "  1. Import database -> select exifnotes-demo.db from Downloads."
+    Write-Host "  2. Import complementary pictures -> select exifnotes-demo-pictures.zip from Downloads."
     exit 0
 }
 
@@ -102,6 +119,23 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 & $adbPath @adbArgs shell rm -f /data/local/tmp/filmnotes.db | Out-Null
+
+if (Test-Path $picturesDir) {
+    $jpgs = Get-ChildItem -Path $picturesDir -Filter *.jpg
+    if ($jpgs.Count -gt 0) {
+        $devicePicturesDir = "/sdcard/Android/data/$packageName/files/Pictures"
+        Write-Host "Pushing $($jpgs.Count) complementary pictures to $devicePicturesDir..."
+        & $adbPath @adbArgs shell mkdir -p $devicePicturesDir
+        if ($LASTEXITCODE -ne 0) { Write-Warning "Could not create $devicePicturesDir; skipping pictures push." }
+        else {
+            foreach ($jpg in $jpgs) {
+                & $adbPath @adbArgs push $jpg.FullName "$devicePicturesDir/$($jpg.Name)"
+                if ($LASTEXITCODE -ne 0) { throw "Failed to push $($jpg.Name)." }
+            }
+        }
+    }
+}
+
 & $adbPath @adbArgs shell am start -n $mainActivity
 if ($LASTEXITCODE -ne 0) { throw "Failed to start $mainActivity." }
 
