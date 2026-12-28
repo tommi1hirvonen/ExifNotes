@@ -55,3 +55,30 @@ dependencies {
     implementation(project(":core"))
     coreLibraryDesugaring(libs.android.tools.desugar)
 }
+
+val demoDatabaseOutput = layout.buildDirectory.file("demo/exifnotes-demo.db")
+
+tasks.register("generateDemoDatabase") {
+    group = "verification"
+    description = "Generates the demo SQLite database at data/build/demo/exifnotes-demo.db via Robolectric."
+    dependsOn("testDebugUnitTest")
+    doLast {
+        val outFile = demoDatabaseOutput.get().asFile
+        check(outFile.exists() && outFile.length() > 0L) {
+            "Expected generated demo database at ${outFile.absolutePath}"
+        }
+        println("Generated demo database: ${outFile.absolutePath} (${outFile.length()} bytes)")
+    }
+}
+
+gradle.taskGraph.whenReady {
+    if (hasTask("${project.path}:generateDemoDatabase")) {
+        tasks.named<Test>("testDebugUnitTest").configure {
+            filter {
+                includeTestsMatching("com.tommihirvonen.exifnotes.database.demo.DemoDatabaseGeneratorTest")
+            }
+            systemProperty("exifnotes.demo.output", demoDatabaseOutput.get().asFile.absolutePath)
+            outputs.upToDateWhen { false }
+        }
+    }
+}
