@@ -19,12 +19,12 @@ kotlin {
 }
 
 android {
+    val signingPropertiesFile = rootProject.file("keystore.properties")
     signingConfigs {
         create("config") {
-            val propsFile = rootProject.file("keystore.properties")
-            if (propsFile.exists()) {
+            if (signingPropertiesFile.exists()) {
                 val props = Properties()
-                props.load(FileInputStream(propsFile))
+                props.load(FileInputStream(signingPropertiesFile))
                 if (Os.isFamily(Os.FAMILY_MAC)) {
                     storeFile = file(props["storeFileMac"] as String)
                 }
@@ -66,7 +66,9 @@ android {
             }
         }
         debug {
-            signingConfig = signingConfigs.getByName("config")
+            if (signingPropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("config")
+            }
             if (propsFile.exists()) {
                 val props = Properties()
                 props.load(FileInputStream(propsFile))
