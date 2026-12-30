@@ -34,3 +34,15 @@ jobs:
 
       - name: Assemble debug APK and run JVM tests in all modules
         run: bash ./gradlew --continue :app:assembleDebug testDebugUnitTest
+
+      - name: Upload JVM test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jvm-test-results
+          path: |
+            app/build/test-results/testDebugUnitTest/TEST-*.xml
+            core/build/test-results/testDebugUnitTest/TEST-*.xml
+            data/build/test-results/testDebugUnitTest/TEST-*.xml
+          if-no-files-found: ignore
+          retention-days: 7
