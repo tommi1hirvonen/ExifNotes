@@ -1,0 +1,36 @@
+name: Android CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Debug build and JVM tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android SDK Platform 37
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" ]]; then
+            sdkmanager 'platforms;android-37.0'
+          fi
+
+      - name: Assemble debug APK and run JVM tests in all modules
+        run: bash ./gradlew --continue :app:assembleDebug testDebugUnitTest

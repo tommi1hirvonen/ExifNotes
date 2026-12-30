@@ -17,7 +17,7 @@ The Gradle modules are:
 - Follow existing Kotlin and Compose patterns. Keep domain model properties immutable; use data-class `copy` when updating values.
 - Use the `:data` query DSL in repositories for routine database queries instead of bypassing it with ad hoc SQLite query code.
 - The `CREATE_*` statements are the frozen schema baseline for database version 25. Do not edit them for later versions. Add schema changes as migrations in `Database.onUpgrade` (checking both `oldVersion` and `newVersion`), increment `DATABASE_VERSION`, and test both fresh creation and upgrades from affected versions.
-- There is no CI pipeline. Run and report the relevant local checks; do not claim a CI result.
+- GitHub Actions assembles the debug APK and runs JVM tests in all modules. Run and report the relevant local checks and distinguish them from GitHub Actions results.
 
 ## Build and validation
 
