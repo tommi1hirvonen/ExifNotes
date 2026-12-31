@@ -65,17 +65,17 @@ class MainViewModel @Inject constructor(
     private val mRollFilterMode = MutableStateFlow<RollFilterMode>(RollFilterMode.Active)
     private val mRollSortMode = MutableStateFlow(RollSortMode.Date)
 
+    private val context get() = getApplication<Application>()
+    private var rollList = emptyList<Roll>()
+    private var loadRollsJob: Job? = null
+    private var rollsGeneration = 0L
+
     init {
         loadAll()
         viewModelScope.launch {
             eventBus.frameCountRefreshEvents.collect(::refreshFrameCount)
         }
     }
-
-    private val context get() = getApplication<Application>()
-    private var rollList = emptyList<Roll>()
-    private var loadRollsJob: Job? = null
-    private var rollsGeneration = 0L
 
     fun toggleRollSelection(roll: Roll) {
         val rolls = selectedRolls.value.toHashSet()
