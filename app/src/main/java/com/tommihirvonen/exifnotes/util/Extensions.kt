@@ -155,9 +155,9 @@ fun String.linkify(
 }
 
 @JvmName("mapNonUniqueCamerasToNameWithSerial")
-fun Iterable<Camera>.mapNonUniqueToNameWithSerial() = map { camera ->
-    val nameIsNotDistinct = any { it.id != camera.id && it.name == camera.name }
-    val name = if (nameIsNotDistinct && !camera.serialNumber.isNullOrEmpty()) {
+fun Iterable<Camera>.mapNonUniqueToNameWithSerial(inventory: Iterable<Camera> = this) = map { camera ->
+    val hasDuplicate = inventory.any { it.id != camera.id && it.make == camera.make && it.model == camera.model }
+    val name = if (hasDuplicate && !camera.serialNumber.isNullOrBlank()) {
         "${camera.name} (${camera.serialNumber})"
     } else {
         camera.name
@@ -166,9 +166,9 @@ fun Iterable<Camera>.mapNonUniqueToNameWithSerial() = map { camera ->
 }
 
 @JvmName("mapNonUniqueLensesToNameWithSerial")
-fun Iterable<Lens>.mapNonUniqueToNameWithSerial() = map { lens ->
-    val nameIsNotDistinct = any { it.id != lens.id && it.name == lens.name }
-    val name = if (nameIsNotDistinct && !lens.serialNumber.isNullOrEmpty()) {
+fun Iterable<Lens>.mapNonUniqueToNameWithSerial(inventory: Iterable<Lens> = this) = map { lens ->
+    val hasDuplicate = inventory.any { it.id != lens.id && it.make == lens.make && it.model == lens.model }
+    val name = if (hasDuplicate && !lens.serialNumber.isNullOrBlank()) {
         "${lens.name} (${lens.serialNumber})"
     } else {
         lens.name

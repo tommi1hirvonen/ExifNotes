@@ -65,7 +65,7 @@ import com.tommihirvonen.exifnotes.util.mapNonUniqueToNameWithSerial
 @Composable
 fun CamerasScreen(
     cameras: LoadState<List<Camera>> = LoadState.InProgress(),
-    compatibleLensesProvider: (Camera) -> (List<Lens>) = { _ -> emptyList() },
+    compatibleLensesProvider: (Camera) -> List<String> = { _ -> emptyList() },
     compatibleFiltersProvider: (Camera) -> (List<Filter>) = { _ -> emptyList() },
     onEdit: (Camera) -> Unit = {},
     onDelete: (Camera) -> Unit = {},
@@ -137,7 +137,7 @@ private fun CameraCardInterchangeablePreview() {
     CameraCard(
         camera = camera,
         uniqueName = camera.name,
-        compatibleLenses = listOf(lens1, lens2, lens3),
+        compatibleLenses = listOf(lens1.name, lens2.name, lens3.name),
         compatibleFilters = emptyList(),
         onEdit = {},
         onDelete = {},
@@ -174,7 +174,7 @@ private fun CameraCard(
     modifier: Modifier = Modifier,
     camera: Camera,
     uniqueName: String,
-    compatibleLenses: List<Lens>,
+    compatibleLenses: List<String>,
     compatibleFilters: List<Filter>,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -208,10 +208,10 @@ private fun CameraCard(
                             text = stringResource(R.string.LensesNoCap) + ":"
                         )
                     }
-                    for (lens in compatibleLenses) {
+                    for (name in compatibleLenses) {
                         Row {
                             Text(
-                                text = "- ${lens.name}",
+                                text = "- $name",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

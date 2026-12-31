@@ -150,6 +150,7 @@ fun FrameEditScreen(
     val frame = frameViewModel.frame.collectAsState()
     val lens = frameViewModel.lens.collectAsState()
     val lenses = frameViewModel.lenses.collectAsState()
+    val lensInventory = frameViewModel.lensInventory.collectAsState()
     val apertureValues = frameViewModel.apertureValues.collectAsState()
     val filters = frameViewModel.filters.collectAsState()
     val isResolvingAddress = frameViewModel.isResolvingFormattedAddress.collectAsState()
@@ -168,6 +169,7 @@ fun FrameEditScreen(
         apertureValues = apertureValues.value,
         shutterValues = frameViewModel.shutterValues,
         lenses = lenses.value,
+        lensInventory = lensInventory.value,
         filters = filters.value,
         exposureCompValues = frameViewModel.exposureCompValues,
         isResolvingAddress = isResolvingAddress.value,
@@ -271,6 +273,7 @@ internal fun FrameEditContent(
     apertureValues: List<String>,
     shutterValues: List<String>,
     lenses: List<Lens>,
+    lensInventory: List<Lens> = lenses,
     filters: List<Filter>,
     exposureCompValues: List<String>,
     isResolvingAddress: Boolean,
@@ -325,14 +328,10 @@ internal fun FrameEditContent(
     var showFocalLengthDialog by remember { mutableStateOf(false) }
     var showTimeZoneDialog by remember { mutableStateOf(false) }
     var pictureOptionsExpanded by remember { mutableStateOf(false) }
-    val lensesWithUniqueNames = remember(lenses) {
-        lenses.mapNonUniqueToNameWithSerial()
+    val lensNames = remember(lensInventory) {
+        lensInventory.mapNonUniqueToNameWithSerial().associate { (lens, name) -> lens.id to name }
     }
-    val lensName = remember(frame) {
-        lensesWithUniqueNames.firstOrNull { it.first.id == frame.lens?.id }?.second
-            ?: frame.lens?.name
-            ?: ""
-    }
+    val lensName = frame.lens?.let { lensNames[it.id] ?: it.name }.orEmpty()
     val takePicture = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
         onResult = onPictureCaptureResult
@@ -683,9 +682,9 @@ internal fun FrameEditContent(
                                 expanded = lensesExpanded,
                                 onDismissRequest = { lensesExpanded = false }
                             ) {
-                                lensesWithUniqueNames.forEach { (lens, lensName) ->
+                                lenses.forEach { lens ->
                                     DropdownMenuItem(
-                                        text = { Text(lensName) },
+                                        text = { Text(lensNames[lens.id] ?: lens.name) },
                                         onClick = {
                                             onLensChange(lens)
                                             lensesExpanded = false

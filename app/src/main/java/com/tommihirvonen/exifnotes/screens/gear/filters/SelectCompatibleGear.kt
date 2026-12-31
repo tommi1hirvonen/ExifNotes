@@ -20,6 +20,7 @@ package com.tommihirvonen.exifnotes.screens.gear.filters
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.Filter
@@ -27,6 +28,7 @@ import com.tommihirvonen.exifnotes.screens.MultiChoiceDialog
 import com.tommihirvonen.exifnotes.screens.gear.GearViewModel
 import com.tommihirvonen.exifnotes.screens.gear.withThreadSize
 import com.tommihirvonen.exifnotes.util.LoadState
+import com.tommihirvonen.exifnotes.util.mapNonUniqueToNameWithSerial
 
 @Composable
 fun FilterSelectCompatibleLensesDialog(
@@ -35,12 +37,15 @@ fun FilterSelectCompatibleLensesDialog(
     onDismiss: () -> Unit
 ) {
     val lenses = gearViewModel.lenses.collectAsState()
+    val lensNames = remember(lenses.value) {
+        lenses.value.mapNonUniqueToNameWithSerial().associate { (lens, name) -> lens.id to name }
+    }
     MultiChoiceDialog(
         title = stringResource(R.string.SelectCompatibleLenses),
         initialItems = lenses.value.associateWith { filter.lensIds.contains(it.id) },
         matchingItems = lenses.value.filter(filter::matchesThreadSize),
-        itemText = { it.name.withThreadSize(it.threadSize) },
-        sortItemsBy = { it.name },
+        itemText = { (lensNames[it.id] ?: it.name).withThreadSize(it.threadSize) },
+        sortItemsBy = { lensNames[it.id] ?: it.name },
         onDismiss = onDismiss,
         onConfirm = { selectedLenses ->
             val added = selectedLenses.filterNot { filter.lensIds.contains(it.id) }
@@ -70,28 +75,25 @@ fun FilterSelectCompatibleCamerasDialog(
     onDismiss: () -> Unit
 ) {
     val camerasState = gearViewModel.cameras.collectAsState()
+    val cameras = when (val state = camerasState.value) {
+        is LoadState.Success -> state.data
+        else -> emptyList()
+    }
+    val cameraNames = remember(cameras) {
+        cameras.mapNonUniqueToNameWithSerial().associate { (camera, name) -> camera.id to name }
+    }
 
     // Handle fixed lens cameras.
     // In truth, we are mapping the filter to the lenses of the cameras.
-    val cameraLenses = when (val cameras = camerasState.value) {
-        is LoadState.Success -> {
-            cameras.data.mapNotNull { camera ->
-                val lens = camera.lens
-                if (lens != null) {
-                    camera to lens
-                } else {
-                    null
-                }
-            }
-        }
-        else -> emptyList()
+    val cameraLenses = cameras.mapNotNull { camera ->
+        camera.lens?.let { camera to it }
     }
     MultiChoiceDialog(
         title = stringResource(R.string.SelectCompatibleCameras),
         initialItems = cameraLenses.associateWith { filter.lensIds.contains(it.second.id) },
         matchingItems = cameraLenses.filter { filter.matchesThreadSize(it.second) },
-        itemText = { it.first.name.withThreadSize(it.second.threadSize) },
-        sortItemsBy = { it.first.name },
+        itemText = { (cameraNames[it.first.id] ?: it.first.name).withThreadSize(it.second.threadSize) },
+        sortItemsBy = { cameraNames[it.first.id] ?: it.first.name },
         onDismiss = onDismiss,
         onConfirm = { selectedCameras ->
             val added = selectedCameras.filterNot { filter.lensIds.contains(it.second.id) }

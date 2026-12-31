@@ -20,6 +20,7 @@ package com.tommihirvonen.exifnotes.screens.gear.lenses
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.Camera
@@ -29,6 +30,7 @@ import com.tommihirvonen.exifnotes.screens.MultiChoiceDialog
 import com.tommihirvonen.exifnotes.screens.gear.GearViewModel
 import com.tommihirvonen.exifnotes.screens.gear.withThreadSize
 import com.tommihirvonen.exifnotes.util.LoadState
+import com.tommihirvonen.exifnotes.util.mapNonUniqueToNameWithSerial
 
 @Composable
 fun LensSelectCompatibleCamerasDialog(
@@ -37,12 +39,17 @@ fun LensSelectCompatibleCamerasDialog(
     onDismiss: () -> Unit
 ) {
     val camerasState = gearViewModel.cameras.collectAsState()
-    val cameras = when (val c = camerasState.value) {
-        is LoadState.Success -> c.data.filter(Camera::isNotFixedLens)
+    val cameraInventory = when (val c = camerasState.value) {
+        is LoadState.Success -> c.data
         else -> emptyList()
+    }
+    val cameras = cameraInventory.filter(Camera::isNotFixedLens)
+    val cameraNames = remember(cameras, cameraInventory) {
+        cameras.mapNonUniqueToNameWithSerial(cameraInventory).associate { (camera, name) -> camera.id to name }
     }
     SelectCompatibleCamerasDialogContent(
         cameras = cameras.associateWith { lens.cameraIds.contains(it.id) },
+        cameraNames = cameraNames,
         onDismiss = onDismiss,
         onConfirm = { selectedCameras ->
             val added = selectedCameras.filterNot { lens.cameraIds.contains(it.id) }
@@ -68,6 +75,7 @@ fun LensSelectCompatibleCamerasDialog(
 @Composable
 private fun SelectCompatibleCamerasDialogContent(
     cameras: Map<Camera, Boolean>,
+    cameraNames: Map<Long, String>,
     onDismiss: () -> Unit,
     onConfirm: (List<Camera>) -> Unit
 ) {
@@ -75,8 +83,8 @@ private fun SelectCompatibleCamerasDialogContent(
     MultiChoiceDialog(
         title = title,
         initialItems = cameras,
-        itemText = { it.name },
-        sortItemsBy = { it.name },
+        itemText = { cameraNames[it.id] ?: it.name },
+        sortItemsBy = { cameraNames[it.id] ?: it.name },
         onDismiss = onDismiss,
         onConfirm = onConfirm
     )

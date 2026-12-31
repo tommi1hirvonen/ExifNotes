@@ -22,6 +22,9 @@ import android.content.Context
 import java.io.File
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -59,6 +62,7 @@ class FrameEditContentTest {
         frame: Frame = Frame(rollId = 1, count = 7),
         lens: Lens? = null,
         lenses: List<Lens> = emptyList(),
+        lensInventory: List<Lens> = lenses,
         apertureValues: List<String> = listOf("2.8", "4"),
         shutterValues: List<String> = listOf("1/60"),
         filters: List<Filter> = emptyList(),
@@ -81,6 +85,7 @@ class FrameEditContentTest {
                     apertureValues = apertureValues,
                     shutterValues = shutterValues,
                     lenses = lenses,
+                    lensInventory = lensInventory,
                     filters = filters,
                     exposureCompValues = emptyList(),
                     isResolvingAddress = false,
@@ -119,6 +124,22 @@ class FrameEditContentTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun lensPicker_showsSerialWhenTheDuplicateIsOutsideTheAvailableLenses() {
+        val lens = Lens(id = 1, make = "Nikon", model = "50mm f/1.8", serialNumber = "1001")
+        val duplicate = lens.copy(id = 2, serialNumber = "2002")
+        renderFrameEdit(
+            frame = Frame(rollId = 1, count = 7, lens = lens),
+            lenses = listOf(lens),
+            lensInventory = listOf(lens, duplicate)
+        )
+
+        val label = "Nikon 50mm f/1.8 (1001)"
+        composeTestRule.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNode(hasText(label) and hasAnyAncestor(isPopup())).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Nikon 50mm f/1.8 (2002)").assertDoesNotExist()
     }
 
     @Test

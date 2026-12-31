@@ -181,7 +181,7 @@ internal fun RollEditContent(
     val camerasWithUniqueNames = remember(cameras) {
         cameras.mapNonUniqueToNameWithSerial()
     }
-    val cameraName = remember(roll.camera) {
+    val cameraName = remember(roll.camera, camerasWithUniqueNames) {
         camerasWithUniqueNames.firstOrNull { it.first.id == roll.camera?.id }?.second
             ?: roll.camera?.name
             ?: ""

@@ -101,8 +101,8 @@ class RollViewModel @AssistedInject constructor (
 
     fun setCamera(camera: Camera?) {
         val cameras = _cameras.value
-        if (camera != null && cameras.none { it.id == camera.id }) {
-            _cameras.value = cameras.plus(camera).sorted()
+        if (camera != null && cameras.firstOrNull { it.id == camera.id } != camera) {
+            _cameras.value = cameras.filterNot { it.id == camera.id }.plus(camera).sorted()
         }
         val roll = _roll.value
         _roll.value = roll.copy(

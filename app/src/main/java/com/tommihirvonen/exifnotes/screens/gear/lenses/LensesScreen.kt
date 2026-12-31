@@ -62,7 +62,7 @@ import com.tommihirvonen.exifnotes.util.mapNonUniqueToNameWithSerial
 @Composable
 fun LensesScreen(
     lenses: List<Lens> = emptyList(),
-    compatibleCamerasProvider: (Lens) -> (List<Camera>) = { _ -> emptyList() },
+    compatibleCamerasProvider: (Lens) -> List<String> = { _ -> emptyList() },
     compatibleFiltersProvider: (Lens) -> (List<Filter>) = { _ -> emptyList() },
     onEdit: (Lens) -> Unit = {},
     onDelete: (Lens) -> Unit = {},
@@ -121,7 +121,7 @@ private fun LensCardPreview() {
     val filter2 = Filter(make = "Hoya", model = "ND x64")
     LensCard(
         uniqueName = lens.name,
-        compatibleCameras = listOf(camera1, camera2),
+        compatibleCameras = listOf(camera1.name, camera2.name),
         compatibleFilters = listOf(filter1, filter2),
         onEdit = {},
         onDelete = {},
@@ -134,7 +134,7 @@ private fun LensCardPreview() {
 private fun LensCard(
     modifier: Modifier = Modifier,
     uniqueName: String,
-    compatibleCameras: List<Camera>,
+    compatibleCameras: List<String>,
     compatibleFilters: List<Filter>,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -160,10 +160,10 @@ private fun LensCard(
                             text = stringResource(R.string.CamerasNoCap) + ":"
                         )
                     }
-                    for (camera in compatibleCameras) {
+                    for (name in compatibleCameras) {
                         Row {
                             Text(
-                                text = "- ${camera.name}",
+                                text = "- $name",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

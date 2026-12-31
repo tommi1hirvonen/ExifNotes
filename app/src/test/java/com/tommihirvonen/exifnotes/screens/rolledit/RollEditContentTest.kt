@@ -20,6 +20,7 @@ package com.tommihirvonen.exifnotes.screens.rolledit
 
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -56,7 +57,7 @@ class RollEditContentTest {
     private fun renderRollEdit(
         isNewRoll: Boolean = false,
         roll: Roll = Roll(id = 1, name = "Initial roll"),
-        cameras: List<Camera> = emptyList(),
+        cameras: () -> List<Camera> = { emptyList() },
         pushPullValues: List<String> = listOf("-1", "0", "+1"),
         nameError: Boolean = false,
         onNameChange: (String) -> Unit = {},
@@ -79,7 +80,7 @@ class RollEditContentTest {
                 RollEditContent(
                     isNewRoll = isNewRoll,
                     roll = roll,
-                    cameras = cameras,
+                    cameras = cameras(),
                     pushPullValues = pushPullValues,
                     nameError = nameError,
                     onNameChange = onNameChange,
@@ -143,7 +144,7 @@ class RollEditContentTest {
         val selectedCameras = mutableListOf<Camera?>()
         renderRollEdit(
             roll = Roll(id = 1, name = "Test roll", camera = camera1),
-            cameras = listOf(camera1, camera2),
+            cameras = { listOf(camera1, camera2) },
             onCameraChange = { selectedCameras.add(it) }
         )
 
@@ -156,5 +157,25 @@ class RollEditContentTest {
             .performClick()
 
         assertEquals(listOf(camera2), selectedCameras)
+    }
+
+    @Test
+    fun selectedCameraLabel_updatesWhenMatchingMakeAndModelIsAddedOrRemoved() {
+        val camera = Camera(id = 1, make = "Nikon", model = "F3 HP", serialNumber = "1001")
+        val sameDisplayName = Camera(id = 2, make = "Nikon F3", model = "HP")
+        val duplicate = camera.copy(id = 3, serialNumber = null)
+        val cameras = mutableStateOf(listOf(camera, sameDisplayName))
+        renderRollEdit(
+            roll = Roll(id = 1, name = "Test roll", camera = camera),
+            cameras = { cameras.value }
+        )
+
+        composeTestRule.onNodeWithText("Nikon F3 HP").performScrollTo().assertIsDisplayed()
+
+        composeTestRule.runOnIdle { cameras.value = cameras.value + duplicate }
+        composeTestRule.onNodeWithText("Nikon F3 HP (1001)").assertIsDisplayed()
+
+        composeTestRule.runOnIdle { cameras.value = listOf(camera, sameDisplayName) }
+        composeTestRule.onNodeWithText("Nikon F3 HP").assertIsDisplayed()
     }
 }

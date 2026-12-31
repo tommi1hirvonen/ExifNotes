@@ -80,6 +80,7 @@ import com.tommihirvonen.exifnotes.screens.gear.lenses.LensSelectCompatibleCamer
 import com.tommihirvonen.exifnotes.screens.gear.lenses.LensSelectCompatibleFiltersDialog
 import com.tommihirvonen.exifnotes.screens.gear.lenses.LensesScreen
 import com.tommihirvonen.exifnotes.util.LoadState
+import com.tommihirvonen.exifnotes.util.mapNonUniqueToNameWithSerial
 import kotlinx.coroutines.launch
 
 private fun Double.formatThreadSize() = toString().removeSuffix(".0")
@@ -119,6 +120,13 @@ fun GearScreen(
 ) {
     val cameras = gearViewModel.cameras.collectAsState()
     val lenses = gearViewModel.lenses.collectAsState()
+    val camerasWithNames = remember(cameras.value) {
+        when (val state = cameras.value) {
+            is LoadState.Success -> state.data.mapNonUniqueToNameWithSerial()
+            else -> emptyList()
+        }
+    }
+    val lensesWithNames = remember(lenses.value) { lenses.value.mapNonUniqueToNameWithSerial() }
     val filters = gearViewModel.filters.collectAsState()
     val filmStocks = filmStocksViewModel.filmStocks.collectAsState()
     val filmStockSortMode = filmStocksViewModel.sortMode.collectAsState()
@@ -138,7 +146,7 @@ fun GearScreen(
         filters = filters.value,
         filmStocks = filmStocks.value,
         cameraCompatibleLensesProvider = { camera ->
-            lenses.value.filter { lens -> camera.lensIds.contains(lens.id) }
+            lensesWithNames.mapNotNull { (lens, name) -> name.takeIf { lens.id in camera.lensIds } }
         },
         cameraCompatibleFiltersProvider = { camera ->
             camera.lens?.let { fixedLens ->
@@ -148,25 +156,19 @@ fun GearScreen(
             } ?: emptyList()
         },
         lensCompatibleCamerasProvider = { lens ->
-            when (val c = cameras.value) {
-                is LoadState.Success -> c.data.filter { camera -> lens.cameraIds.contains(camera.id) }
-                else -> emptyList()
-            }
+            camerasWithNames.mapNotNull { (camera, name) -> name.takeIf { camera.id in lens.cameraIds } }
         },
         lensCompatibleFiltersProvider = { lens ->
             filters.value.filter { filter -> lens.filterIds.contains(filter.id) }
         },
         filterCompatibleCamerasProvider = { filter ->
-            when (val c = cameras.value) {
-                is LoadState.Success -> c.data.filter { camera ->
-                    val lens = camera.lens
-                    lens != null && filter.lensIds.contains(lens.id)
-                }
-                else -> emptyList()
+            camerasWithNames.mapNotNull { (camera, name) ->
+                val lens = camera.lens
+                name.takeIf { lens != null && lens.id in filter.lensIds }
             }
         },
         filterCompatibleLensesProvider = { filter ->
-            lenses.value.filter { lens -> filter.lensIds.contains(lens.id) }
+            lensesWithNames.mapNotNull { (lens, name) -> name.takeIf { lens.id in filter.lensIds } }
         },
         onNavigateUp = onNavigateUp,
         onEditCamera = onEditCamera,
@@ -215,7 +217,7 @@ fun GearScreen(
             title = { Text(stringResource(R.string.ConfirmCameraDelete)) },
             text = {
                 Column {
-                    Text(camera.name)
+                    Text(camerasWithNames.firstOrNull { it.first.id == camera.id }?.second ?: camera.name)
                     val inUse = gearViewModel.isCameraInUse(camera)
                     if (inUse) {
                         Spacer(modifier = Modifier.height(16.dp))
@@ -246,7 +248,8 @@ fun GearScreen(
             title = { Text(stringResource(R.string.ConfirmLensDelete)) },
             text = {
                 Column {
-                    Text(lens.name)
+                    val name = lensesWithNames.firstOrNull { it.first.id == lens.id }?.second ?: lens.name
+                    Text(name.withThreadSize(lens.threadSize))
                     val inUse = gearViewModel.isLensInUse(lens)
                     if (inUse) {
                         Spacer(modifier = Modifier.height(16.dp))
@@ -464,12 +467,12 @@ private fun GearContent(
     lenses: List<Lens>,
     filters: List<Filter>,
     filmStocks: List<FilmStock>,
-    cameraCompatibleLensesProvider: (Camera) -> (List<Lens>),
+    cameraCompatibleLensesProvider: (Camera) -> List<String>,
     cameraCompatibleFiltersProvider: (Camera) -> (List<Filter>),
-    lensCompatibleCamerasProvider: (Lens) -> (List<Camera>),
+    lensCompatibleCamerasProvider: (Lens) -> List<String>,
     lensCompatibleFiltersProvider: (Lens) -> (List<Filter>),
-    filterCompatibleCamerasProvider: (Filter) -> (List<Camera>),
-    filterCompatibleLensesProvider: (Filter) -> (List<Lens>),
+    filterCompatibleCamerasProvider: (Filter) -> List<String>,
+    filterCompatibleLensesProvider: (Filter) -> List<String>,
     onNavigateUp: () -> Unit,
     onEditCamera: (Camera?) -> Unit,
     onDeleteCamera: (Camera) -> Unit,

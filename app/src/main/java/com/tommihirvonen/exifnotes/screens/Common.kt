@@ -151,7 +151,7 @@ fun <TValue, TSort : Comparable<TSort>> MultiChoiceDialog(
     onConfirm: (List<TValue>) -> Unit
 ) {
     val items = remember(initialItems) { initialItems.toList().toMutableStateMap() }
-    val list = remember(initialItems) { items.map { it.key }.sortedBy(sortItemsBy).toList() }
+    val list = remember(initialItems, sortItemsBy) { initialItems.keys.sortedBy(sortItemsBy) }
     Dialog(onDismissRequest = onDismiss) {
         DialogContent {
             Column(modifier = Modifier
