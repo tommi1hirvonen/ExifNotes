@@ -36,7 +36,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CalendarLocale
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +56,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TimePickerState
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,7 +96,6 @@ import com.tommihirvonen.exifnotes.util.description
 import com.tommihirvonen.exifnotes.util.epochMilliseconds
 import com.tommihirvonen.exifnotes.util.mapNonUniqueToNameWithSerial
 import kotlinx.coroutines.launch
-import java.io.IOException
 import java.time.LocalDateTime
 
 data class FrameEditRequest(
@@ -123,6 +125,9 @@ fun FramesScreen(
     val framesLoadState = framesViewModel.frames.collectAsState()
     val selectedFrames = framesViewModel.selectedFrames.collectAsState()
     val sortMode = framesViewModel.frameSortMode.collectAsState()
+    val framesMissingPicture = framesViewModel.framesMissingPicture.collectAsState()
+    val pendingShareOptions = framesViewModel.pendingShareOptions.collectAsState()
+    val exportSucceeded = framesViewModel.exportSucceeded.collectAsState()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -138,13 +143,23 @@ fun FramesScreen(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        try {
-            framesViewModel.exportFiles(uri, exportOptions)
-            scope.launch { snackbarHostState.showSnackbar(exportSuccessText) }
-        } catch (e: IOException) {
-            e.printStackTrace()
-            scope.launch { snackbarHostState.showSnackbar(exportFailureText) }
-        }
+        framesViewModel.exportFiles(uri, exportOptions)
+    }
+
+    LaunchedEffect(exportSucceeded.value) {
+        val succeeded = exportSucceeded.value ?: return@LaunchedEffect
+        val text = if (succeeded) exportSuccessText else exportFailureText
+        scope.launch { snackbarHostState.showSnackbar(text) }
+        framesViewModel.clearExportResult()
+    }
+
+    // The files are created only after the user has closed the missing pictures dialog.
+    LaunchedEffect(pendingShareOptions.value, framesMissingPicture.value) {
+        val options = pendingShareOptions.value
+        if (options.isEmpty() || framesMissingPicture.value.isNotEmpty()) return@LaunchedEffect
+        val intent = framesViewModel.createShareFilesIntent(options)
+        framesViewModel.clearPendingShare()
+        intent?.let(context::startActivity)
     }
 
     FramesContent(
@@ -199,10 +214,7 @@ fun FramesScreen(
         toggleFrameSelectionAll = framesViewModel::toggleFrameSelectionAll,
         toggleFrameSelectionNone = framesViewModel::toggleFrameSelectionNone,
         onSortModeChange = framesViewModel::setSortMode,
-        onRollShare = { options ->
-            val intent = framesViewModel.createShareFilesIntent(options)
-            context.startActivity(intent)
-        },
+        onRollShare = framesViewModel::shareFiles,
         onRollExport = { options ->
             exportOptions = options
             pickExportLocation.launch(null)
@@ -224,6 +236,32 @@ fun FramesScreen(
         onNavigateUp = onNavigateUp,
         snackbarHostState = snackbarHostState
     )
+    if (framesMissingPicture.value.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = framesViewModel::clearFramesMissingPicture,
+            confirmButton = {
+                TextButton(onClick = framesViewModel::clearFramesMissingPicture) {
+                    Text(stringResource(R.string.Close))
+                }
+            },
+            title = { Text(stringResource(R.string.MissingPictures)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.MissingPicturesMessage))
+                    framesMissingPicture.value.forEach { frame ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            stringResource(
+                                R.string.MissingPictureItem,
+                                frame.count,
+                                frame.pictureFilename.orEmpty()
+                            )
+                        )
+                    }
+                }
+            }
+        )
+    }
     if (showLabels) {
         val initialItems = labels.value.associateWith { label ->
             roll.value.labels.any { it.id == label.id }

@@ -37,6 +37,8 @@ import com.tommihirvonen.exifnotes.di.export.JsonBuilder
 import com.tommihirvonen.exifnotes.di.export.RollExportBuilder
 import com.tommihirvonen.exifnotes.di.export.RollExportOptionData
 import com.tommihirvonen.exifnotes.di.export.RollShareIntentBuilder
+import com.tommihirvonen.exifnotes.di.export.RollZipWriter
+import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesDirectoryProvider
 import com.tommihirvonen.exifnotes.screens.settings.ContentResolverSettingsDocumentGateway
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -235,7 +237,13 @@ class DocumentAndShareUriTest {
             exifToolCommandsBuilder = ExifToolCommandsBuilder(context),
             jsonBuilder = JsonBuilder(context)
         )
-        return RollShareIntentBuilder(context, exportBuilder)
+        return RollShareIntentBuilder(
+            context,
+            exportBuilder,
+            frameRepository,
+            RollZipWriter(),
+            ComplementaryPicturesDirectoryProvider(context)
+        )
     }
 
     @Suppress("DEPRECATION")

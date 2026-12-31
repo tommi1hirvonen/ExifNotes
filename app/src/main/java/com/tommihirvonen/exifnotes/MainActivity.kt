@@ -55,6 +55,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             complementaryPicturesManager.deleteUnusedPictures()
 
+            // Delete all temporary files created when exporting rolls.
+            // Files being shared have to remain available when the activity is recreated or restarted.
+            getExternalFilesDir(null)?.purgeDirectory()
+            externalCacheDir?.purgeDirectory()
+
             // Check that the application has write permission to the phone's external storage
             // and access to location services.
             val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -89,18 +94,5 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent { App(onFinish = ::finish) }
-    }
-
-    override fun onStart() {
-        // This method is called when MainActivity is started, in other words when the
-        // application is started. All the files created in FramesFragment.setShareIntentExportRoll
-        // in the application's external storage directory are deleted. This way we can keep
-        // the number of files stored to a minimum.
-
-        // Delete all temporary files created when exporting rolls.
-        val externalStorageDir = getExternalFilesDir(null)
-        externalStorageDir?.purgeDirectory()
-        externalCacheDir?.purgeDirectory()
-        super.onStart()
     }
 }

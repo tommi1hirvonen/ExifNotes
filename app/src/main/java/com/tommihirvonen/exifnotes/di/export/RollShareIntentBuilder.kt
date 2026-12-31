@@ -24,8 +24,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.tommihirvonen.exifnotes.R
+import com.tommihirvonen.exifnotes.core.entities.Frame
 import com.tommihirvonen.exifnotes.core.entities.Roll
+import com.tommihirvonen.exifnotes.data.repositories.FrameRepository
+import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesDirectoryProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -33,7 +38,23 @@ import javax.inject.Singleton
 
 @Singleton
 class RollShareIntentBuilder @Inject constructor(
-    @param:ApplicationContext private val context: Context, private val builder: RollExportBuilder) {
+    @param:ApplicationContext private val context: Context,
+    private val builder: RollExportBuilder,
+    private val frameRepository: FrameRepository,
+    private val rollZipWriter: RollZipWriter,
+    private val picturesDirectoryProvider: ComplementaryPicturesDirectoryProvider) {
+
+    /**
+     * Get the frames whose complementary picture will be missing from the shared zip file.
+     */
+    fun getFramesMissingPicture(roll: Roll, options: List<RollExportOptionData>): List<Frame> =
+        if (options.contains(RollExportOptionData.JSONZip)) {
+            rollZipWriter.getFramesMissingPicture(
+                frameRepository.getFrames(roll), picturesDirectoryProvider.directory
+            )
+        } else {
+            emptyList()
+        }
 
     fun create(roll: Roll, options: List<RollExportOptionData>): Intent? {
 
@@ -51,22 +72,37 @@ class RollShareIntentBuilder @Inject constructor(
         val files: List<File>
         try {
             files = exports.map { export ->
-                val (_, filename, content) = export
-                val file = File(externalStorageDir, filename)
-                file.writeText(content)
-                file
+                val (option, filename, content, frames) = export
+                if (option is RollExportOptionData.JSONZip) {
+                    val file = File(context.externalCacheDir, filename)
+                    val jsonFilename = "${file.nameWithoutExtension}.json"
+                    rollZipWriter.write(
+                        jsonFilename, content, frames,
+                        picturesDirectoryProvider.directory, file.outputStream()
+                    )
+                    file
+                } else {
+                    val file = File(externalStorageDir, filename)
+                    file.writeText(content)
+                    file
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            Toast.makeText(context, "Error creating text files", Toast.LENGTH_SHORT).show()
+            // This can be called from a background thread, but toasts need the main thread.
+            ContextCompat.getMainExecutor(context).execute {
+                Toast.makeText(context, R.string.ErrorExporting, Toast.LENGTH_SHORT).show()
+            }
             return null
         }
+
+        val containsZip = options.contains(RollExportOptionData.JSONZip)
 
         if (files.count() == 1) {
             // Only one file is being shared
 
             shareIntent = Intent(Intent.ACTION_SEND)
-            shareIntent.type = "text/plain"
+            shareIntent.type = if (containsZip) "application/zip" else "text/plain"
             val file = files.first()
 
             //Android Nougat requires that the file is given via FileProvider
@@ -83,7 +119,7 @@ class RollShareIntentBuilder @Inject constructor(
             // Multiple files are being shared
 
             shareIntent = Intent(Intent.ACTION_SEND_MULTIPLE)
-            shareIntent.type = "text/plain"
+            shareIntent.type = if (containsZip) "*/*" else "text/plain"
 
             val uris = files.map { file ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {

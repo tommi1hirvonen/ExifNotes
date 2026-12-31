@@ -36,7 +36,7 @@ class RollExportBuilder @Inject constructor(
         val frames = frameRepository.getFrames(roll)
         return options.map { option ->
             val (filename, content) = contentMapping(roll, frames, option)
-            RollExport(option, filename, content)
+            RollExport(option, filename, content, frames)
         }
     }
 
@@ -57,6 +57,9 @@ class RollExportBuilder @Inject constructor(
             }
             is RollExportOptionData.JSON -> {
                 "${rollName}.json" to jsonBuilder.create(roll, frames)
+            }
+            is RollExportOptionData.JSONZip -> {
+                "${rollName}.zip" to jsonBuilder.create(roll, frames)
             }
         }
     }
