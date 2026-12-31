@@ -67,7 +67,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLngBounds
@@ -89,7 +88,6 @@ import com.tommihirvonen.exifnotes.screens.MapTypeDropdownMenu
 import com.tommihirvonen.exifnotes.screens.main.MainViewModel
 import com.tommihirvonen.exifnotes.theme.Theme
 import com.tommihirvonen.exifnotes.theme.ThemeViewModel
-import com.tommihirvonen.exifnotes.util.LoadState
 import androidx.core.graphics.createBitmap
 
 @Composable
@@ -98,13 +96,7 @@ fun RollsMapScreen(
     onFrameEdit: (Frame) -> Unit,
     themeViewModel: ThemeViewModel,
     mainViewModel: MainViewModel,
-    rollsMapViewModel: RollsMapViewModel = hiltViewModel { factory: RollsMapViewModel.Factory ->
-        val rolls = when (val state = mainViewModel.rolls.value) {
-            is LoadState.Success -> state.data
-            else -> emptyList()
-        }
-        factory.create(rolls)
-    }
+    rollsMapViewModel: RollsMapViewModel
 ) {
     val theme = themeViewModel.theme.collectAsState()
     val darkTheme = when (theme.value) {

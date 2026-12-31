@@ -10,7 +10,6 @@
 
 package com.tommihirvonen.exifnotes.screens
 
-import android.os.Looper
 import com.google.maps.android.compose.MapType
 import com.tommihirvonen.exifnotes.core.entities.Frame
 import com.tommihirvonen.exifnotes.core.entities.Roll
@@ -18,7 +17,9 @@ import com.tommihirvonen.exifnotes.screens.rollsmap.RollsMapViewModel
 import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
 import com.tommihirvonen.exifnotes.testutil.ViewModelTestScopes
 import com.tommihirvonen.exifnotes.testutil.awaitCondition
+import com.tommihirvonen.exifnotes.util.LoadState
 import java.time.LocalDateTime
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,7 +28,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -54,10 +54,15 @@ class RollsMapViewModelTest {
     fun mapModelLoadsFramesSortsSelectedRollsAndUpdatesSelectedRollAfterFrameSave() {
         val first = fixture.rollRepository.addRoll(Roll(name = "Beta", date = date))
         val second = fixture.rollRepository.addRoll(Roll(name = "Alpha", date = date))
+        val rolls = MutableStateFlow<LoadState<List<Roll>>>(LoadState.InProgress())
         val viewModel = viewModelScopes.track(
-            RollsMapViewModel(application, listOf(first, second), fixture.frameRepository)
+            RollsMapViewModel(application, rolls, fixture.frameRepository)
         )
+        val earlyFrame = Frame(rollId = second.id, count = 1, date = date)
+        viewModel.submitFrame(earlyFrame)
+        rolls.value = LoadState.Success(listOf(first, second))
         awaitCondition { viewModel.allRolls.value.size == 2 }
+        assertEquals(1, viewModel.allRolls.value.single { it.id == second.id }.frames.size)
 
         viewModel.setSelectedRolls(listOf(first, second))
         assertEquals(listOf("Alpha", "Beta"), viewModel.selectedRolls.value.map { it.first.name })

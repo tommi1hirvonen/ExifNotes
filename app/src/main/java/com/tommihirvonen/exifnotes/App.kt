@@ -23,6 +23,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
@@ -147,14 +149,9 @@ fun App(onFinish: () -> Unit) {
             composable<FrameEdit> { backStackEntry ->
                 val frameEdit = backStackEntry.toRoute<FrameEdit>()
                 val framesEntry = remember(backStackEntry) { navController.getBackStackEntry<Frames>() }
-                val framesViewModel = hiltViewModel<FramesViewModel>(framesEntry)
+                val framesViewModel = framesViewModel(framesEntry)
                 FrameEditScreen(
-                    rollId = frameEdit.rollId,
-                    frameId = frameEdit.frameId,
-                    previousFrameId = frameEdit.previousFrameId,
-                    frameCount = frameEdit.frameCount,
-                    estimateDate = frameEdit.estimateDate,
-                    useCurrentDateTimeForAppend = frameEdit.useCurrentDateTimeForAppend,
+                    frameViewModel = frameEditorViewModel(backStackEntry),
                     onNavigateUp = { navController.navigateUp() },
                     onNavigateToLocationPick = { navController.navigate(route = LocationPick) },
                     onNavigateToFilterEdit = {
@@ -177,7 +174,7 @@ fun App(onFinish: () -> Unit) {
                         navController.getBackStackEntry<RollsMapFrameEdit>()
                     }
                 }
-                val frameViewModel = hiltViewModel<FrameViewModel>(frameEditEntry)
+                val frameViewModel = frameEditorViewModel(frameEditEntry)
                 LocationPickScreen(
                     frame = frameViewModel.frame.value,
                     onNavigateUp = { navController.navigateUp() },
@@ -192,7 +189,7 @@ fun App(onFinish: () -> Unit) {
                 val framesEntry = remember(backStackEntry) {
                     navController.getBackStackEntry<Frames>()
                 }
-                val framesViewModel = hiltViewModel<FramesViewModel>(framesEntry)
+                val framesViewModel = framesViewModel(framesEntry)
                 LocationPickScreen(
                     frame = null,
                     onNavigateUp = { navController.navigateUp() },
@@ -204,7 +201,7 @@ fun App(onFinish: () -> Unit) {
                 ) }
             composable<FramesMap> { backStackEntry ->
                 val framesEntry = remember(backStackEntry) { navController.getBackStackEntry<Frames>() }
-                val framesViewModel = hiltViewModel<FramesViewModel>(framesEntry)
+                val framesViewModel = framesViewModel(framesEntry)
                 FramesMapScreen(
                     themeViewModel = themeViewModel,
                     framesViewModel = framesViewModel,
@@ -223,7 +220,7 @@ fun App(onFinish: () -> Unit) {
             composable<FramesRollEdit> { backStackEntry ->
                 val rollEdit = backStackEntry.toRoute<FramesRollEdit>()
                 val framesEntry = remember(backStackEntry) { navController.getBackStackEntry<Frames>() }
-                val framesViewModel = hiltViewModel<FramesViewModel>(framesEntry)
+                val framesViewModel = framesViewModel(framesEntry)
                 RollEditScreen(
                     rollId = rollEdit.rollId,
                     onNavigateUp = { navController.navigateUp() },
@@ -241,7 +238,7 @@ fun App(onFinish: () -> Unit) {
                     }
                 )
             }
-            composable<RollsMap> {
+            composable<RollsMap> { backStackEntry ->
                 RollsMapScreen(
                     onNavigateUp = { navController.navigateUp() },
                     onFrameEdit = { frame ->
@@ -250,16 +247,15 @@ fun App(onFinish: () -> Unit) {
                         )
                     },
                     themeViewModel = themeViewModel,
-                    mainViewModel = mainViewModel
+                    mainViewModel = mainViewModel,
+                    rollsMapViewModel = rollsMapViewModel(backStackEntry, mainViewModel)
                 )
             }
             composable<RollsMapFrameEdit> { backStackEntry ->
-                val frameEdit = backStackEntry.toRoute<RollsMapFrameEdit>()
                 val rollsMapEntry = remember(backStackEntry) { navController.getBackStackEntry<RollsMap>() }
-                val rollsMapViewModel = hiltViewModel<RollsMapViewModel>(rollsMapEntry)
+                val rollsMapViewModel = rollsMapViewModel(rollsMapEntry, mainViewModel)
                 FrameEditScreen(
-                    rollId = frameEdit.rollId,
-                    frameId = frameEdit.frameId,
+                    frameViewModel = frameEditorViewModel(backStackEntry),
                     onNavigateUp = { navController.navigateUp() },
                     onNavigateToLocationPick = { navController.navigate(route = LocationPick) },
                     onNavigateToFilterEdit = {
@@ -367,7 +363,7 @@ fun App(onFinish: () -> Unit) {
                         navController.getBackStackEntry<RollsMapFrameEdit>()
                     }
                 }
-                val frameViewModel = hiltViewModel<FrameViewModel>(frameEditEntry)
+                val frameViewModel = frameEditorViewModel(frameEditEntry)
                 InterchangeableLensEditScreen(
                     lensId = lensEdit.lensId,
                     onNavigateUp = { navController.navigateUp() },
@@ -393,7 +389,7 @@ fun App(onFinish: () -> Unit) {
                         navController.getBackStackEntry<RollsMapFrameEdit>()
                     }
                 }
-                val frameViewModel = hiltViewModel<FrameViewModel>(frameEditEntry)
+                val frameViewModel = frameEditorViewModel(frameEditEntry)
                 FilterEditScreen(
                     filterId = filter.filterId,
                     isAccessory = filter.isAccessory,
@@ -466,6 +462,40 @@ fun App(onFinish: () -> Unit) {
         }
     }
 }
+
+// After process death, the child destination can recreate a ViewModel before its owner is shown.
+@Composable
+private fun framesViewModel(entry: NavBackStackEntry): FramesViewModel =
+    hiltViewModel(entry) { factory: FramesViewModel.Factory ->
+        factory.create(entry.toRoute<Frames>().rollId)
+    }
+
+@Composable
+private fun frameEditorViewModel(entry: NavBackStackEntry): FrameViewModel =
+    hiltViewModel(entry) { factory: FrameViewModel.Factory ->
+        if (entry.destination.hasRoute<FrameEdit>()) {
+            val route = entry.toRoute<FrameEdit>()
+            factory.create(
+                route.rollId, route.frameId, route.previousFrameId, route.frameCount,
+                route.estimateDate, route.useCurrentDateTimeForAppend
+            )
+        } else {
+            val route = entry.toRoute<RollsMapFrameEdit>()
+            factory.create(
+                route.rollId, route.frameId, previousFrameId = -1, frameCount = -1,
+                estimateDate = false, useCurrentDateTimeForAppend = false
+            )
+        }
+    }
+
+@Composable
+private fun rollsMapViewModel(
+    entry: NavBackStackEntry,
+    mainViewModel: MainViewModel
+): RollsMapViewModel =
+    hiltViewModel(entry) { factory: RollsMapViewModel.Factory ->
+        factory.create(mainViewModel.rolls)
+    }
 
 @Serializable
 private object Main

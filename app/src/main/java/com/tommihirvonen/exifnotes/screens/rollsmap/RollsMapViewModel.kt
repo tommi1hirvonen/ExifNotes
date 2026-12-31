@@ -38,6 +38,7 @@ import com.tommihirvonen.exifnotes.core.entities.Frame
 import com.tommihirvonen.exifnotes.core.entities.Roll
 import com.tommihirvonen.exifnotes.data.repositories.FrameRepository
 import com.tommihirvonen.exifnotes.screens.location.LocationPickViewModel
+import com.tommihirvonen.exifnotes.util.LoadState
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -45,7 +46,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.core.graphics.createBitmap
@@ -55,13 +59,13 @@ import androidx.core.graphics.get
 @HiltViewModel(assistedFactory = RollsMapViewModel.Factory::class)
 class RollsMapViewModel @AssistedInject constructor(
     @ApplicationContext context: Context,
-    @Assisted private val initialRolls: List<Roll>,
+    @Assisted private val rollStates: StateFlow<LoadState<List<Roll>>>,
     private val frameRepository: FrameRepository
 ) : ViewModel() {
 
     @AssistedFactory
     interface Factory {
-        fun create(initialRolls: List<Roll>): RollsMapViewModel
+        fun create(rollStates: StateFlow<LoadState<List<Roll>>>): RollsMapViewModel
     }
 
     private val markerBitmaps = getMarkerBitmaps(context)
@@ -88,8 +92,6 @@ class RollsMapViewModel @AssistedInject constructor(
         val mapTypePref = sharedPreferences.getInt(LocationPickViewModel.KEY_MAP_TYPE, MapType.NORMAL.value)
         val type = MapType.entries.firstOrNull { it.ordinal == mapTypePref } ?: MapType.NORMAL
         _mapType = MutableStateFlow(type)
-
-        loadData()
     }
 
     val mapType = _mapType.asStateFlow()
@@ -99,6 +101,8 @@ class RollsMapViewModel @AssistedInject constructor(
 
     private val _selectedRolls = MutableStateFlow<List<Pair<Roll, Bitmap>>>(emptyList())
     val selectedRolls = _selectedRolls.asStateFlow()
+
+    private var loadJob = loadData()
 
     fun setMapType(mapType: MapType) {
         _mapType.value = mapType
@@ -122,6 +126,12 @@ class RollsMapViewModel @AssistedInject constructor(
         } else {
             value
         }
+        if (loadJob.isActive) {
+            // The initial query may have read the previous version of the frame.
+            loadJob.cancel()
+            loadJob = loadData()
+            return
+        }
         val roll = _allRolls.value
             .firstOrNull { it.id == frame.rollId }
             ?: return
@@ -138,19 +148,15 @@ class RollsMapViewModel @AssistedInject constructor(
             .plus(copy to bitmap)
     }
 
-    private fun loadData() {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val rolls = initialRolls.map { roll ->
-                    val frames = frameRepository.getFrames(roll)
-                    roll.copy(frames = frames)
-                }
-                _allRolls.value = rolls
-                _selectedRolls.value = rolls.mapIndexed { index, roll ->
-                    val i = index % markerBitmaps.size
-                    roll to markerBitmaps[i]
-                }
-            }
+    private fun loadData() = viewModelScope.launch {
+        val initialRolls = rollStates.filterIsInstance<LoadState.Success<List<Roll>>>().first().data
+        val rolls = withContext(Dispatchers.IO) {
+            initialRolls.map { roll -> roll.copy(frames = frameRepository.getFrames(roll)) }
+        }
+        _allRolls.value = rolls
+        _selectedRolls.value = rolls.mapIndexed { index, roll ->
+            val i = index % markerBitmaps.size
+            roll to markerBitmaps[i]
         }
     }
 }

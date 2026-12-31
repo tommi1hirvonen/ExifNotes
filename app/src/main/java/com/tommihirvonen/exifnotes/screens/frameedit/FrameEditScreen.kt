@@ -21,7 +21,9 @@ package com.tommihirvonen.exifnotes.screens.frameedit
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.FileProvider
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -112,7 +114,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.Filter
 import com.tommihirvonen.exifnotes.core.entities.Frame
@@ -138,62 +139,13 @@ import kotlin.math.roundToInt
 
 @Composable
 fun FrameEditScreen(
-    frameId: Long,
-    rollId: Long,
-    previousFrameId: Long = -1,
-    frameCount: Int = -1,
-    estimateDate: Boolean = false,
-    useCurrentDateTimeForAppend: Boolean = false,
+    frameViewModel: FrameViewModel,
     onNavigateUp: () -> Unit,
     onNavigateToLocationPick: () -> Unit,
     onNavigateToFilterEdit: () -> Unit,
     onNavigateToAccessoryEdit: () -> Unit,
     onNavigateToLensEdit: () -> Unit,
     submitHandler: (Frame) -> Unit
-) {
-    FrameEditScreen(
-        rollId = rollId,
-        frameId = frameId,
-        previousFrameId = previousFrameId,
-        frameCount = frameCount,
-        estimateDate = estimateDate,
-        useCurrentDateTimeForAppend = useCurrentDateTimeForAppend,
-        onNavigateUp = onNavigateUp,
-        onNavigateToLocationPick = onNavigateToLocationPick,
-        onAddFilter = onNavigateToFilterEdit,
-        onAddAccessory = onNavigateToAccessoryEdit,
-        onAddLens = onNavigateToLensEdit,
-        onSubmit = { frame ->
-            submitHandler(frame)
-            onNavigateUp()
-        }
-    )
-}
-
-@Composable
-private fun FrameEditScreen(
-    rollId: Long,
-    frameId: Long,
-    previousFrameId: Long,
-    frameCount: Int,
-    estimateDate: Boolean,
-    useCurrentDateTimeForAppend: Boolean,
-    onNavigateUp: () -> Unit,
-    onAddFilter: () -> Unit,
-    onAddAccessory: () -> Unit,
-    onAddLens: () -> Unit,
-    onNavigateToLocationPick: () -> Unit,
-    onSubmit: (Frame) -> Unit,
-    frameViewModel: FrameViewModel = hiltViewModel { factory: FrameViewModel.Factory ->
-        factory.create(
-            rollId,
-            frameId,
-            previousFrameId,
-            frameCount,
-            estimateDate,
-            useCurrentDateTimeForAppend
-        )
-    }
 ) {
     val frame = frameViewModel.frame.collectAsState()
     val lens = frameViewModel.lens.collectAsState()
@@ -225,7 +177,7 @@ private fun FrameEditScreen(
         pictureBitmap = pictureBitmap.value,
         pictureRotation = pictureRotation.value,
         pictureTempFileProvider = frameViewModel::createNewPictureFile,
-        onPictureTempFileCommit = frameViewModel::commitPlaceholderPictureFile,
+        onPictureCaptureResult = frameViewModel::onPictureCaptureResult,
         onPictureSelected = frameViewModel::setPictureFromUri,
         onAddPictureToGallery = frameViewModel::addPictureToGallery,
         onCountChange = frameViewModel::setCount,
@@ -246,12 +198,13 @@ private fun FrameEditScreen(
         onPictureRotateRight = frameViewModel::rotatePictureRight,
         onPictureRotateLeft = frameViewModel::rotatePictureLeft,
         onNavigateUp = onNavigateUp,
-        onAddFilter = onAddFilter,
-        onAddAccessory = onAddAccessory,
-        onAddLens = onAddLens,
+        onAddFilter = onNavigateToFilterEdit,
+        onAddAccessory = onNavigateToAccessoryEdit,
+        onAddLens = onNavigateToLensEdit,
         onSubmit = {
             if (frameViewModel.validate()) {
-                onSubmit(frameViewModel.frameForSave())
+                submitHandler(frameViewModel.frameForSave())
+                onNavigateUp()
             }
         },
         snackbarMessage = snackbarMessage.value
@@ -277,8 +230,8 @@ private fun FrameEditContentPreview() {
         onResolveTimeZone = {},
         pictureBitmap = null,
         pictureRotation = 0f,
-        pictureTempFileProvider = { Uri.fromFile(File("")) },
-        onPictureTempFileCommit = {},
+        pictureTempFileProvider = { File("") },
+        onPictureCaptureResult = {},
         onPictureSelected = {},
         onAddPictureToGallery = {},
         onCountChange = {},
@@ -326,8 +279,8 @@ internal fun FrameEditContent(
     onResolveTimeZone: () -> Unit,
     pictureBitmap: Bitmap?,
     pictureRotation: Float,
-    pictureTempFileProvider: () -> Uri,
-    onPictureTempFileCommit: () -> Unit,
+    pictureTempFileProvider: () -> File,
+    onPictureCaptureResult: (Boolean) -> Unit,
     onPictureSelected: (Uri) -> Unit,
     onAddPictureToGallery: () -> Unit,
     onCountChange: (Int) -> Unit,
@@ -381,11 +334,17 @@ internal fun FrameEditContent(
             ?: ""
     }
     val takePicture = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { result ->
-        if (result) {
-            onPictureTempFileCommit()
+        contract = ActivityResultContracts.TakePicture(),
+        onResult = onPictureCaptureResult
+    )
+    fun launchCamera() {
+        val file = pictureTempFileProvider()
+        val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        } else {
+            Uri.fromFile(file)
         }
+        takePicture.launch(uri)
     }
     val selectPicture = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -1010,8 +969,7 @@ internal fun FrameEditContent(
                                         snackbarHostState.showSnackbar(cameraErrorMessage)
                                     }
                                 } else {
-                                    val uri = pictureTempFileProvider()
-                                    takePicture.launch(uri)
+                                    launchCamera()
                                 }
                             }
                         ) {
@@ -1066,8 +1024,7 @@ internal fun FrameEditContent(
                                             snackbarHostState.showSnackbar(cameraErrorMessage)
                                         }
                                     } else {
-                                        val uri = pictureTempFileProvider()
-                                        takePicture.launch(uri)
+                                        launchCamera()
                                     }
                                 }
                             )

@@ -19,7 +19,7 @@
 package com.tommihirvonen.exifnotes.screens.frameedit
 
 import android.content.Context
-import android.net.Uri
+import java.io.File
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -89,8 +89,8 @@ class FrameEditContentTest {
                     onResolveTimeZone = onResolveTimeZone,
                     pictureBitmap = null,
                     pictureRotation = 0f,
-                    pictureTempFileProvider = { Uri.EMPTY },
-                    onPictureTempFileCommit = {},
+                    pictureTempFileProvider = { File("") },
+                    onPictureCaptureResult = {},
                     onPictureSelected = {},
                     onAddPictureToGallery = {},
                     onCountChange = {},
