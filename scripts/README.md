@@ -1,5 +1,19 @@
 # Scripts
 
+## Camera process-death regression test
+
+Run the host-driven test from the repository root with PowerShell 7 on Windows, macOS, or Linux. Windows PowerShell 5.1 also works. The test requires JDK 17+, Android SDK Platform 37, and an unlocked, English-language Android emulator. On macOS and Linux, the Gradle wrapper uses Bash. Use a Pixel AVD with the system camera enabled and an image that shows **Shutter** and **Done** in its capture UI. The test was exercised on a Pixel 10 AVD running Android 17.
+
+```powershell
+pwsh -NoProfile -File ./scripts/test-camera-process-death.ps1 -Serial emulator-5554
+```
+
+Omit `-Serial` if exactly one emulator is connected. The script looks for ADB on PATH, under `ANDROID_HOME` or `ANDROID_SDK_ROOT`, and in the default SDK location for your OS. Pass `-AdbPath` for a different location or `-Offline` to build with cached Gradle dependencies.
+
+The script builds and installs `com.tommihirvonen.exifnotes.camerarestore` with the standard debug signing configuration and a placeholder for Places SDK initialization. It declines location and notification permissions, creates a roll and frame draft, opens the system camera, and uses `adb shell am kill` to end the background app. It verifies the old process exited, confirms the picture, and checks that the note and photo survive both the return to the editor and saving and reopening the frame.
+
+Run the test on an emulator you can leave idle while it drives the UI. The script reports `PASS` on success or exits with an error identifying the failed step. It removes its isolated app on exit. If a run was interrupted and left that package installed, remove the test copy with `adb -s emulator-5554 uninstall com.tommihirvonen.exifnotes.camerarestore` before rerunning.
+
 ## Demo database loader
 
 - `load-demo-db.ps1` — Windows PowerShell 5.1+

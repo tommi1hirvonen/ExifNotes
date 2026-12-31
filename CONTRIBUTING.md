@@ -82,6 +82,8 @@ Instrumentation tests cover Android runtime behavior that Robolectric cannot rel
 
 Run the relevant instrumentation tests after changing Hilt/navigation wiring, `MainActivity` lifecycle or permission handling, `WorkManager` workers, `ContentResolver`/`FileProvider` URI handling, or SQLite schema/migrations/`importDatabase`.
 
+For the camera return after process death, run the [host-driven emulator regression test](scripts/README.md#camera-process-death-regression-test) with PowerShell 7 on Windows, macOS, or Linux. The test runs outside Exif Notes so it can continue after killing the app process.
+
 Core, data, and app JVM unit tests use Robolectric with Android resources enabled; they do not need an emulator. Run `:core:testDebugUnitTest` after changing core entity behavior, sorting, conversions, parsers, or serializers. Run `:data:testDebugUnitTest` after changing schema creation, migrations, database integrity rules, or repository persistence/query behavior. Run `:app:testDebugUnitTest` after changing export builders, app helpers, services, view-model behavior, or Compose UI screens/components. Every schema change should cover fresh database creation and upgrades from affected earlier versions, including preservation/default behavior for existing rows. Keep tests independent of network services and API credentials.
 
 The `CREATE_*` statements define the frozen v25 baseline. Do not change them for later schema versions; add schema changes as migrations in `Database.onUpgrade` and increment `DATABASE_VERSION`. Migration guards should check both `oldVersion` and `newVersion`. Fresh databases replay migrations from the baseline, so the migration tests cover the same path used by new installs.
