@@ -13,6 +13,7 @@ package com.tommihirvonen.exifnotes.database
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import androidx.core.database.sqlite.transaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tommihirvonen.exifnotes.data.Database
@@ -20,13 +21,16 @@ import com.tommihirvonen.exifnotes.data.DatabaseImportResult
 import com.tommihirvonen.exifnotes.data.constants.*
 import com.tommihirvonen.exifnotes.data.integrity.ExifNotesIntegrityCheck
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 
 @RunWith(AndroidJUnit4::class)
 class RealSqliteSmokeTest {
@@ -200,6 +204,41 @@ class RealSqliteSmokeTest {
         db.close()
         assertEquals(28, db.readableDatabase.version)
         assertEquals(listOf("ActiveModel"), getCameraModels(db.readableDatabase))
+    }
+
+    @Test
+    fun importDatabase_withBusyLiveWal_preservesLiveFilesAndPreviousRecovery() {
+        val importFile = version25Backup("import_v25.db")
+        val db = Database(context).also { database = it }
+        insertCamera(db.writableDatabase, "RecoveryMake", "RecoveryModel")
+        db.close()
+
+        val live = db.getDatabaseFile()
+        val recovery = live.copyTo(context.getDatabasePath("filmnotes.db_backup"))
+        val recoveryBytes = recovery.readBytes()
+        val wal = File(live.path + "-wal")
+        val flags = SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING
+        SQLiteDatabase.openDatabase(live.absolutePath, null, flags).use { connection ->
+            insertCamera(connection, "LiveMake", "LiveModel")
+
+            // Hold the WAL open and prevent the importer from switching to DELETE mode.
+            connection.transaction(exclusive = false) {
+                val liveBytes = live.readBytes()
+                val walBytes = wal.readBytes()
+                assertTrue(walBytes.isNotEmpty())
+
+                val error = assertThrows(IOException::class.java) {
+                    db.importDatabase(importFile.absolutePath)
+                }
+
+                assertTrue(error.message.orEmpty().startsWith("Could not finalize journal for ${live.name}"))
+                assertArrayEquals(liveBytes, live.readBytes())
+                assertArrayEquals(walBytes, wal.readBytes())
+                assertArrayEquals(recoveryBytes, recovery.readBytes())
+            }
+        }
+
+        assertEquals(setOf("RecoveryModel", "LiveModel"), getCameraModels(db.readableDatabase).toSet())
     }
 
     private fun version25Backup(name: String, prepare: (SQLiteDatabase) -> Unit = {}): File {

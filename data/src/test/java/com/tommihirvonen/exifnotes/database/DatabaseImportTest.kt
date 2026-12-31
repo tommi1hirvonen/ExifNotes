@@ -65,6 +65,42 @@ class DatabaseImportTest {
     }
 
     @Test
+    fun versionZeroBackup_reportsInvalidBackupAndPreservesActiveData() {
+        val db = Database(context).also { database = it }
+        insertCamera(db.writableDatabase, "ActiveMake", "ActiveModel")
+        val importFile = tempFile("version_zero.db")
+        SQLiteDatabase.openOrCreateDatabase(importFile, null).use { source ->
+            // Write a valid SQLite file without setting the Exif Notes schema version.
+            source.execSQL("CREATE TABLE unrelated (id INTEGER PRIMARY KEY)")
+            assertEquals(0, source.version)
+        }
+
+        assertEquals(DatabaseImportResult.INVALID_BACKUP, db.importDatabase(importFile.absolutePath))
+        db.close()
+        assertEquals(listOf("ActiveModel"), getCameraModels(db.readableDatabase))
+    }
+
+    @Test
+    fun newerVersionBackup_reportsNewerVersionAndPreservesActiveData() {
+        val db = Database(context).also { database = it }
+        val live = db.writableDatabase
+        insertCamera(live, "ActiveMake", "ActiveModel")
+        val currentVersion = live.version
+        db.close()
+
+        val importFile = db.getDatabaseFile().copyTo(tempFile("newer_version.db"), overwrite = true)
+        SQLiteDatabase.openDatabase(importFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { source ->
+            source.delete(TABLE_CAMERAS, null, null)
+            insertCamera(source, "ImportedMake", "ImportedModel")
+            source.version = currentVersion + 1
+        }
+
+        assertEquals(DatabaseImportResult.NEWER_VERSION, db.importDatabase(importFile.absolutePath))
+        assertEquals(currentVersion, db.readableDatabase.version)
+        assertEquals(listOf("ActiveModel"), getCameraModels(db.readableDatabase))
+    }
+
+    @Test
     fun successfulImport_replacesActiveDatabaseContents() {
         val db = Database(context).also { database = it }
         insertCamera(db.writableDatabase, "ActiveMake", "ActiveModel")
