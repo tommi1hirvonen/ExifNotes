@@ -106,14 +106,13 @@ Generate the database without an emulator:
 .\gradlew.bat :data:generateDemoDatabase   # Windows
 ```
 
-To generate and load both the database and complementary pictures onto a running emulator or device, use the helper scripts in [`scripts/`](scripts/README.md):
+To generate and load both the database and complementary pictures onto a running emulator or device, run the [demo database loader](scripts/README.md#demo-database-loader) with PowerShell 7 on Windows, macOS, or Linux.
 
-```bash
-./scripts/load-demo-db.sh                  # macOS / Linux (debuggable build)
-.\scripts\load-demo-db.ps1                 # Windows (debuggable build)
+```powershell
+pwsh -NoProfile -File ./scripts/load-demo-db.ps1
 ```
 
-Use `--push-only` / `-PushOnly` for release builds or to test the in-app **Settings → Import database** and **Settings → Import complementary pictures** flows from Downloads.
+Use `-PushOnly` for release builds or to test the in-app **Settings → Import database** and **Settings → Import complementary pictures** flows from Downloads.
 
 ### Project structure
 

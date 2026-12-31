@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 param(
     [switch]$SkipBuild,
     [switch]$PushOnly,
@@ -9,15 +10,19 @@ $ErrorActionPreference = "Stop"
 $packageName = "com.tommihirvonen.exifnotes"
 $mainActivity = "$packageName/.MainActivity"
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$dbPath = Join-Path $repoRoot "data\build\demo\exifnotes-demo.db"
-$picturesDir = Join-Path $repoRoot "demo\pictures"
-$picturesZipPath = Join-Path $repoRoot "data\build\demo\exifnotes-demo-pictures.zip"
+$dbPath = Join-Path $repoRoot "data/build/demo/exifnotes-demo.db"
+$picturesDir = Join-Path $repoRoot "demo/pictures"
+$picturesZipPath = Join-Path $repoRoot "data/build/demo/exifnotes-demo-pictures.zip"
 
 if (-not $SkipBuild) {
     Write-Host "Generating demo database..."
     Push-Location $repoRoot
     try {
-        .\gradlew.bat :data:generateDemoDatabase
+        if ($IsWindows) {
+            & ./gradlew.bat :data:generateDemoDatabase
+        } else {
+            & bash ./gradlew :data:generateDemoDatabase
+        }
         if ($LASTEXITCODE -ne 0) {
             throw "Gradle task :data:generateDemoDatabase failed with exit code $LASTEXITCODE"
         }
@@ -26,14 +31,16 @@ if (-not $SkipBuild) {
     }
 }
 
-if (-not (Test-Path $dbPath)) {
+if (-not (Test-Path -LiteralPath $dbPath -PathType Leaf)) {
     throw "Demo database not found at '$dbPath'. Run without -SkipBuild to generate it."
 }
 
 function Resolve-AdbPath {
     param([string]$RepoRoot)
 
-    $fromPath = Get-Command adb -ErrorAction SilentlyContinue
+    $adbExecutable = if ($IsWindows) { "adb.exe" } else { "adb" }
+    $fromPath = Get-Command $adbExecutable -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
     if ($fromPath) {
         return $fromPath.Source
     }
@@ -43,8 +50,8 @@ function Resolve-AdbPath {
     if ($env:ANDROID_SDK_ROOT) { $sdkCandidates.Add($env:ANDROID_SDK_ROOT) }
 
     $localPropsPath = Join-Path $RepoRoot "local.properties"
-    if (Test-Path $localPropsPath) {
-        $sdkLine = Get-Content $localPropsPath | Where-Object { $_ -match '^sdk\.dir=' } | Select-Object -First 1
+    if (Test-Path -LiteralPath $localPropsPath -PathType Leaf) {
+        $sdkLine = Get-Content -LiteralPath $localPropsPath | Where-Object { $_ -match '^sdk\.dir=' } | Select-Object -First 1
         if ($sdkLine) {
             $rawDir = $sdkLine -replace '^sdk\.dir=', ''
             $unescaped = $rawDir -replace '\\:', ':' -replace '\\\\', '\'
@@ -52,13 +59,19 @@ function Resolve-AdbPath {
         }
     }
 
-    if ($env:LOCALAPPDATA) {
-        $sdkCandidates.Add((Join-Path $env:LOCALAPPDATA "Android\Sdk"))
+    if ($IsWindows) {
+        if ($env:LOCALAPPDATA) {
+            $sdkCandidates.Add((Join-Path $env:LOCALAPPDATA "Android/Sdk"))
+        }
+    } elseif ($IsMacOS) {
+        $sdkCandidates.Add((Join-Path $HOME "Library/Android/sdk"))
+    } else {
+        $sdkCandidates.Add((Join-Path $HOME "Android/Sdk"))
     }
 
     foreach ($sdk in ($sdkCandidates | Select-Object -Unique)) {
-        $candidate = Join-Path $sdk "platform-tools\adb.exe"
-        if (Test-Path $candidate) {
+        $candidate = Join-Path $sdk "platform-tools/$adbExecutable"
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             return $candidate
         }
     }
@@ -73,8 +86,10 @@ if ($Serial) {
     $adbArgs += @("-s", $Serial)
 }
 
-$devicesOutput = & $adbPath @adbArgs devices
-$connected = $devicesOutput | Select-String -Pattern "\tdevice$"
+$devicesOutput = & $adbPath devices
+if ($LASTEXITCODE -ne 0) { throw "adb devices failed." }
+$devicePattern = if ($Serial) { '^{0}\tdevice$' -f [regex]::Escape($Serial) } else { '\tdevice$' }
+$connected = $devicesOutput | Select-String -Pattern $devicePattern -CaseSensitive
 if (-not $connected) {
     throw "No connected Android emulator or device found. Start an emulator or pass -Serial <id>."
 }
@@ -85,11 +100,10 @@ if ($PushOnly) {
     & $adbPath @adbArgs push $dbPath $targetPath
     if ($LASTEXITCODE -ne 0) { throw "adb push failed." }
 
-    if (Test-Path $picturesDir) {
-        $jpgs = Get-ChildItem -Path $picturesDir -Filter *.jpg
+    if (Test-Path -LiteralPath $picturesDir -PathType Container) {
+        $jpgs = Get-ChildItem -LiteralPath $picturesDir -Filter *.jpg -File
         if ($jpgs.Count -gt 0) {
-            if (Test-Path $picturesZipPath) { Remove-Item $picturesZipPath -Force }
-            Compress-Archive -Path $jpgs.FullName -DestinationPath $picturesZipPath
+            Compress-Archive -LiteralPath $jpgs.FullName -DestinationPath $picturesZipPath -Force
             $targetZip = "/sdcard/Download/exifnotes-demo-pictures.zip"
             Write-Host "Pushing demo complementary pictures zip to $targetZip..."
             & $adbPath @adbArgs push $picturesZipPath $targetZip
@@ -120,8 +134,8 @@ if ($LASTEXITCODE -ne 0) {
 
 & $adbPath @adbArgs shell rm -f /data/local/tmp/filmnotes.db | Out-Null
 
-if (Test-Path $picturesDir) {
-    $jpgs = Get-ChildItem -Path $picturesDir -Filter *.jpg
+if (Test-Path -LiteralPath $picturesDir -PathType Container) {
+    $jpgs = Get-ChildItem -LiteralPath $picturesDir -Filter *.jpg -File
     if ($jpgs.Count -gt 0) {
         $devicePicturesDir = "/sdcard/Android/data/$packageName/files/Pictures"
         Write-Host "Pushing $($jpgs.Count) complementary pictures to $devicePicturesDir..."

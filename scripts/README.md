@@ -2,7 +2,7 @@
 
 ## Camera process-death regression test
 
-Run the host-driven test from the repository root with PowerShell 7 on Windows, macOS, or Linux. Windows PowerShell 5.1 also works. The test requires JDK 17+, Android SDK Platform 37, and an unlocked, English-language Android emulator. On macOS and Linux, the Gradle wrapper uses Bash. Use a Pixel AVD with the system camera enabled and an image that shows **Shutter** and **Done** in its capture UI. The test was exercised on a Pixel 10 AVD running Android 17.
+Run the host-driven test from the repository root with PowerShell 7 on Windows, macOS, or Linux. The test requires JDK 17+, Android SDK Platform 37, and an unlocked, English-language Android emulator. On macOS and Linux, the Gradle wrapper uses Bash. Use a Pixel AVD with the system camera enabled and an image that shows **Shutter** and **Done** in its capture UI. The test was exercised on a Pixel 10 AVD running Android 17.
 
 ```powershell
 pwsh -NoProfile -File ./scripts/test-camera-process-death.ps1 -Serial emulator-5554
@@ -16,54 +16,32 @@ Run the test on an emulator you can leave idle while it drives the UI. The scrip
 
 ## Demo database loader
 
-- `load-demo-db.ps1` — Windows PowerShell 5.1+
-- `load-demo-db.sh` — macOS / Linux (POSIX shell / bash)
-
-Both scripts generate the Exif Notes demo database via `:data:generateDemoDatabase` (using Robolectric, no emulator required) and load both `data/build/demo/exifnotes-demo.db` and the sample complementary pictures from `demo/pictures/` onto a connected Android emulator or device.
+Run `load-demo-db.ps1` from the repository root with PowerShell 7 (`pwsh`) on Windows, macOS, or Linux. It generates `data/build/demo/exifnotes-demo.db` via `:data:generateDemoDatabase` using Robolectric, then loads the database and sample complementary pictures from `demo/pictures/` onto a connected Android emulator or device. On macOS and Linux, the Gradle wrapper uses Bash.
 
 ### Usage
 
-Windows (PowerShell):
-
 ```powershell
 # Generate and replace the app database + push complementary pictures (debuggable build)
-.\scripts\load-demo-db.ps1
+pwsh -NoProfile -File ./scripts/load-demo-db.ps1
 
 # Reuse the already-generated database without running Gradle
-.\scripts\load-demo-db.ps1 -SkipBuild
+pwsh -NoProfile -File ./scripts/load-demo-db.ps1 -SkipBuild
 
 # Push .db and pictures .zip to Downloads for in-app import (release builds / testing Settings import)
-.\scripts\load-demo-db.ps1 -PushOnly
+pwsh -NoProfile -File ./scripts/load-demo-db.ps1 -PushOnly
 
 # Target a specific device serial from 'adb devices'
-.\scripts\load-demo-db.ps1 -Serial emulator-5554
-```
-
-macOS / Linux:
-
-```bash
-# Generate and replace the app database + push complementary pictures (debuggable build)
-./scripts/load-demo-db.sh
-
-# Reuse the already-generated database without running Gradle
-./scripts/load-demo-db.sh --skip-build
-
-# Push .db and pictures .zip to Downloads for in-app import (release builds / testing Settings import)
-./scripts/load-demo-db.sh --push-only
-
-# Target a specific device serial from 'adb devices'
-./scripts/load-demo-db.sh --serial emulator-5554
+pwsh -NoProfile -File ./scripts/load-demo-db.ps1 -Serial emulator-5554
 ```
 
 ### How it loads data
 
 - **Default mode (debuggable builds):** Force-stops `com.tommihirvonen.exifnotes`, replaces `databases/filmnotes.db` via `run-as` (clearing stale `-wal`/`-shm`/`-journal` sidecars), pushes `demo/pictures/*.jpg` to `/sdcard/Android/data/com.tommihirvonen.exifnotes/files/Pictures/`, and launches `.MainActivity`.
-- **Push-only mode (`-PushOnly` / `--push-only`):** Pushes `exifnotes-demo.db` and `exifnotes-demo-pictures.zip` (when pictures are present) to `/sdcard/Download/`. Import them from inside the app under **Settings → Import database** and **Settings → Import complementary pictures**.
-  - On macOS/Linux, `zip` must be installed to build `exifnotes-demo-pictures.zip`.
+- **Push-only mode (`-PushOnly`):** Pushes `exifnotes-demo.db` and `exifnotes-demo-pictures.zip` (when pictures are present) to `/sdcard/Download/`. Import them from inside the app under **Settings → Import database** and **Settings → Import complementary pictures**.
 
 ### `adb` lookup order
 
-If `adb` is not on `PATH`, both scripts automatically search:
+The loader searches for `adb` in this order.
 
 1. `PATH`
 2. `ANDROID_HOME`
