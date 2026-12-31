@@ -1,7 +1,24 @@
-package com.tommihirvonen.exifnotes
+/*
+ * Exif Notes
+ * Copyright (C) 2026 Exif Notes Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.tommihirvonen.exifnotes.di.export
 
 import com.tommihirvonen.exifnotes.core.entities.Frame
-import com.tommihirvonen.exifnotes.di.export.RollZipWriter
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -63,16 +80,32 @@ class RollZipWriterTest {
         assertEquals(listOf(frames[0]), missing)
     }
 
+    @Test
+    fun null_pictures_directory_reports_referenced_pictures_as_missing() {
+        val frames = listOf(
+            Frame(rollId = 1, count = 1, pictureFilename = "frame1.jpg"),
+            Frame(rollId = 1, count = 2)
+        )
+
+        val (entries, missing) = writeZip(frames, directory = null)
+
+        assertEquals(listOf("roll.json"), entries.map { it.first })
+        assertEquals(listOf(frames[0]), missing)
+    }
+
     private fun picture(filename: String, bytes: ByteArray) =
         File(picturesDirectory.root, filename).writeBytes(bytes)
 
     /**
      * Write the zip and read back its entries in order, along with the reported frames.
      */
-    private fun writeZip(frames: List<Frame>): Pair<List<Pair<String, ByteArray>>, List<Frame>> {
+    private fun writeZip(
+        frames: List<Frame>,
+        directory: File? = picturesDirectory.root
+    ): Pair<List<Pair<String, ByteArray>>, List<Frame>> {
         val outputStream = ByteArrayOutputStream()
         val missing = RollZipWriter()
-            .write("roll.json", json, frames, picturesDirectory.root, outputStream)
+            .write("roll.json", json, frames, directory, outputStream)
         val entries = ZipInputStream(ByteArrayInputStream(outputStream.toByteArray())).use { zip ->
             generateSequence { zip.nextEntry }
                 .map { it.name to zip.readBytes() }
