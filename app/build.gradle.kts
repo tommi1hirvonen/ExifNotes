@@ -60,8 +60,8 @@ android {
         compileSdk = 37
         minSdk = 21
         targetSdk = 37
-        versionCode = 51
-        versionName = "1.23.0"
+        versionCode = 52
+        versionName = "1.24.0"
         // Enabling this allows us to use resources when PNGs are generated during build-time
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

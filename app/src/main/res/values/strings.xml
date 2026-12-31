@@ -442,11 +442,33 @@
         \nhttps://github.com/tommi1hirvonen/ExifNotes
     </string>
     <string name="Updates">Updates in this version:
-        \n\n-Targeting Android 17
+        \n\n-Export and share a roll as a ZIP with its JSON data and complementary photos
+        \n-Record lens accessories such as teleconverters and focal reducers with their optical factors
+        \n-Store lens and filter thread sizes and match compatible gear by size
+        \n-Distinguish cameras and lenses with the same name by serial number in Gear and selection lists
+        \n-Insert frames before or after an existing frame, with timestamps estimated from neighboring frames
+        \n-Look up frame time zones from locations, set or clear them manually, and sort frames by time with UTC offsets
+        \n-Restore frame drafts and map state after Android stops the app during photo capture
+        \n-Validate and upgrade database backups before restoring them, and explain why an import failed
+        \n-Show favorite and archive actions that apply to the selected rolls and fix roll list refreshes
+        \n-Fix complementary photo exports for large libraries and keep shared exports available after an app restart
+        \n-Improve exported metadata with 35 mm-equivalent focal lengths, fractional focal lengths, normalized exposure values, and artist and copyright fields in JSON
         \n
     </string>
     <string name="VersionHistory">Version history</string>
-    <string name="VersionHistoryStatement">v1.23.0 2026-08-22:
+    <string name="VersionHistoryStatement">v1.24.0 2026-12-31:
+        \n-Export and share a roll as a ZIP with its JSON data and complementary photos
+        \n-Record lens accessories such as teleconverters and focal reducers with their optical factors
+        \n-Store lens and filter thread sizes and match compatible gear by size
+        \n-Distinguish cameras and lenses with the same name by serial number in Gear and selection lists
+        \n-Insert frames before or after an existing frame, with timestamps estimated from neighboring frames
+        \n-Look up frame time zones from locations, set or clear them manually, and sort frames by time with UTC offsets
+        \n-Restore frame drafts and map state after Android stops the app during photo capture
+        \n-Validate and upgrade database backups before restoring them, and explain why an import failed
+        \n-Show favorite and archive actions that apply to the selected rolls and fix roll list refreshes
+        \n-Fix complementary photo exports for large libraries and keep shared exports available after an app restart
+        \n-Improve exported metadata with 35 mm-equivalent focal lengths, fractional focal lengths, normalized exposure values, and artist and copyright fields in JSON
+        \n\nv1.23.0 2026-08-22:
         \n-Targeting Android 17
         \n\nv1.22.2 2025-09-27:
         \n-Bug fixes
