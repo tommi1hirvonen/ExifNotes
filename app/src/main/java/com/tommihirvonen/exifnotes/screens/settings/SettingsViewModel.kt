@@ -31,6 +31,7 @@ import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.data.Database
+import com.tommihirvonen.exifnotes.data.DatabaseImportResult
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesExportWorker
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesImportWorker
 import com.tommihirvonen.exifnotes.util.packageInfo
@@ -228,7 +229,7 @@ class SettingsViewModel @Inject constructor(
 
                 //If the length of filePath is 0, then the user canceled the import.
                 if (filePath.isNotEmpty() && extension == "db") {
-                    val importSuccess: Boolean = try {
+                    val result = try {
                         database.importDatabase(filePath)
                     } catch (_: IOException) {
                         val message = context.resources.getString(R.string.ErrorImportingDatabaseFrom) +
@@ -236,11 +237,15 @@ class SettingsViewModel @Inject constructor(
                         onError(message)
                         return
                     }
-                    if (importSuccess) {
-                        val message = context.resources.getString(R.string.DatabaseImported)
-                        onSuccess(message)
-                    } else {
-                        onError("Import failed")
+                    when (result) {
+                        DatabaseImportResult.SUCCESS ->
+                            onSuccess(context.getString(R.string.DatabaseImported))
+                        DatabaseImportResult.INVALID_BACKUP ->
+                            onError(context.getString(R.string.DatabaseImportInvalidBackup))
+                        DatabaseImportResult.NEWER_VERSION ->
+                            onError(context.getString(R.string.DatabaseImportNewerVersion))
+                        DatabaseImportResult.INTEGRITY_CHECK_FAILED ->
+                            onError(context.getString(R.string.DatabaseImportIntegrityCheckFailed))
                     }
                 }
             } finally {

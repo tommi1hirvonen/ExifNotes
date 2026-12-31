@@ -17,7 +17,5 @@
   -->
 
 <resources>
-    <string name="CouldNotReadDatabase">Could not read the new database file. The old one will be used.</string>
-    <string name="IntegrityCheckFailed">Database integrity check failed. The old database will be used.</string>
     <string name="ErrorAddingFilmStocks">Error adding film stocks to database</string>
 </resources>

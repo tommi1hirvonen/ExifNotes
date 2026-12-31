@@ -13,19 +13,24 @@ package com.tommihirvonen.exifnotes.database
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import androidx.core.database.sqlite.transaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tommihirvonen.exifnotes.data.Database
+import com.tommihirvonen.exifnotes.data.DatabaseImportResult
 import com.tommihirvonen.exifnotes.data.constants.*
 import com.tommihirvonen.exifnotes.data.integrity.ExifNotesIntegrityCheck
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 
 @RunWith(AndroidJUnit4::class)
 class RealSqliteSmokeTest {
@@ -151,7 +156,7 @@ class RealSqliteSmokeTest {
     }
 
     @Test
-    fun importDatabase_withCorruptFile_returnsFalseAndRestoresPreviousDatabase() {
+    fun importDatabase_withCorruptFile_reportsInvalidBackupAndPreservesPreviousDatabase() {
         val db = Database(context).also { database = it }
         insertCamera(db.writableDatabase, "PreservedMake", "PreservedModel")
         db.close()
@@ -160,32 +165,92 @@ class RealSqliteSmokeTest {
             writeBytes("not a valid sqlite database header at all".toByteArray())
         }
 
-        // Database.importDatabase shows a Toast on error paths, which requires a Looper.
-        var imported = true
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            imported = db.importDatabase(corruptFile.absolutePath)
-        }
-
-        assertFalse(imported)
+        assertEquals(DatabaseImportResult.INVALID_BACKUP, db.importDatabase(corruptFile.absolutePath))
         assertEquals(listOf("PreservedModel"), getCameraModels(db.readableDatabase))
     }
 
     @Test
-    fun importDatabase_withValidFile_replacesActiveDatabase() {
+    fun importDatabase_withVersion25Backup_migratesBeforeReplacingActiveDatabase() {
+        val importFile = version25Backup("import_v25.db")
         val db = Database(context).also { database = it }
-        insertCamera(db.writableDatabase, "ActiveMake", "ActiveModel")
+        val live = db.writableDatabase
+        assertTrue(live.enableWriteAheadLogging())
+        insertCamera(live, "ActiveMake", "ActiveModel")
+
+        assertEquals(DatabaseImportResult.SUCCESS, db.importDatabase(importFile.absolutePath))
+        val imported = db.readableDatabase
+        assertEquals(28, imported.version)
+        assertTrue(ExifNotesIntegrityCheck(imported).runCheck())
+        assertEquals(listOf("ImportedModel"), getCameraModels(imported))
+
+        val recovery = context.getDatabasePath("filmnotes.db_backup")
+        SQLiteDatabase.openDatabase(recovery.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use {
+            assertEquals(listOf("ActiveModel"), getCameraModels(it))
+        }
+    }
+
+    @Test
+    fun importDatabase_withMigrationFailure_preservesOpenDatabaseAndDataOnDisk() {
+        val importFile = version25Backup("import_v25_broken.db") {
+            // Version 26 can run, but version 27 attempts to add this column again.
+            it.execSQL(ALTER_TABLE_FRAMES_ADD_TIME_ZONE)
+        }
+        val db = Database(context).also { database = it }
+        val live = db.writableDatabase
+        insertCamera(live, "ActiveMake", "ActiveModel")
+
+        assertEquals(DatabaseImportResult.INVALID_BACKUP, db.importDatabase(importFile.absolutePath))
+        assertSame(live, db.readableDatabase)
+        db.close()
+        assertEquals(28, db.readableDatabase.version)
+        assertEquals(listOf("ActiveModel"), getCameraModels(db.readableDatabase))
+    }
+
+    @Test
+    fun importDatabase_withBusyLiveWal_preservesLiveFilesAndPreviousRecovery() {
+        val importFile = version25Backup("import_v25.db")
+        val db = Database(context).also { database = it }
+        insertCamera(db.writableDatabase, "RecoveryMake", "RecoveryModel")
         db.close()
 
-        val importFile = tempFile("import_valid.db")
-        db.getDatabaseFile().copyTo(importFile, overwrite = true)
-        SQLiteDatabase.openDatabase(importFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { sourceSqlite ->
-            sourceSqlite.delete(TABLE_CAMERAS, null, null)
-            insertCamera(sourceSqlite, "ImportedMake", "ImportedModel")
+        val live = db.getDatabaseFile()
+        val recovery = live.copyTo(context.getDatabasePath("filmnotes.db_backup"))
+        val recoveryBytes = recovery.readBytes()
+        val wal = File(live.path + "-wal")
+        val flags = SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING
+        SQLiteDatabase.openDatabase(live.absolutePath, null, flags).use { connection ->
+            insertCamera(connection, "LiveMake", "LiveModel")
+
+            // Hold the WAL open and prevent the importer from switching to DELETE mode.
+            connection.transaction(exclusive = false) {
+                val liveBytes = live.readBytes()
+                val walBytes = wal.readBytes()
+                assertTrue(walBytes.isNotEmpty())
+
+                val error = assertThrows(IOException::class.java) {
+                    db.importDatabase(importFile.absolutePath)
+                }
+
+                assertTrue(error.message.orEmpty().startsWith("Could not finalize journal for ${live.name}"))
+                assertArrayEquals(liveBytes, live.readBytes())
+                assertArrayEquals(walBytes, wal.readBytes())
+                assertArrayEquals(recoveryBytes, recovery.readBytes())
+            }
         }
 
-        assertEquals(listOf("ActiveModel"), getCameraModels(db.readableDatabase))
-        assertTrue(db.importDatabase(importFile.absolutePath))
-        assertEquals(listOf("ImportedModel"), getCameraModels(db.readableDatabase))
+        assertEquals(setOf("RecoveryModel", "LiveModel"), getCameraModels(db.readableDatabase).toSet())
+    }
+
+    private fun version25Backup(name: String, prepare: (SQLiteDatabase) -> Unit = {}): File {
+        val source = Database(context, 25).use { helper ->
+            val sqlite = helper.writableDatabase
+            insertCamera(sqlite, "ImportedMake", "ImportedModel")
+            prepare(sqlite)
+            helper.getDatabaseFile()
+        }
+        val backup = source.copyTo(tempFile(name), overwrite = true)
+        assertTrue(context.deleteDatabase(source.name))
+        return backup
     }
 
     private fun insertCamera(db: SQLiteDatabase, make: String, model: String) {
