@@ -20,6 +20,9 @@ kotlin {
 
 android {
     val signingPropertiesFile = rootProject.file("keystore.properties")
+    val releaseKeystorePath = providers.environmentVariable("EXIF_NOTES_KEYSTORE_PATH")
+        .orNull
+        ?.takeIf { it.isNotBlank() }
     signingConfigs {
         create("config") {
             if (signingPropertiesFile.exists()) {
@@ -34,6 +37,20 @@ android {
                 storePassword = props["storePassword"] as String
                 keyAlias = props["keyAlias"] as String
                 keyPassword = props["keyPassword"] as String
+            }
+        }
+        if (releaseKeystorePath != null) {
+            create("ciRelease") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = providers.environmentVariable("EXIF_NOTES_KEYSTORE_PWD")
+                    .orNull
+                    ?.takeIf { it.isNotBlank() }
+                keyAlias = providers.environmentVariable("EXIF_NOTES_SIGNING_KEY_ALIAS")
+                    .orNull
+                    ?.takeIf { it.isNotBlank() }
+                keyPassword = providers.environmentVariable("EXIF_NOTES_SIGNING_KEY_PWD")
+                    .orNull
+                    ?.takeIf { it.isNotBlank() }
             }
         }
     }
@@ -56,8 +73,13 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("config")
-            if (propsFile.exists()) {
+            signingConfig = signingConfigs.getByName(if (releaseKeystorePath == null) "config" else "ciRelease")
+            val releaseMapsKey = providers.environmentVariable("EXIF_NOTES_GOOGLE_MAPS_API_KEY")
+                .orNull
+                ?.takeIf { it.isNotBlank() }
+            if (releaseMapsKey != null) {
+                resValue("string", "google_maps_key", releaseMapsKey)
+            } else if (propsFile.exists()) {
                 val props = Properties()
                 props.load(FileInputStream(propsFile))
                 resValue("string", "google_maps_key", props["googleMapsKey"] as String)

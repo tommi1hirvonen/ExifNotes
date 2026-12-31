@@ -1,0 +1,141 @@
+name: Android Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+
+jobs:
+  validate:
+    name: Validate release branch
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require master
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/master ]]; then
+            echo '::error::Run this workflow from master.'
+            exit 1
+          fi
+
+  test:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Build and verify signed APK
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    outputs:
+      tag: ${{ steps.package.outputs.tag }}
+      version-code: ${{ steps.package.outputs.version-code }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android SDK Platform 37
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" ]]; then
+            sdkmanager 'platforms;android-37.0'
+          fi
+
+      - name: Assemble signed release APK
+        shell: bash
+        env:
+          EXIF_NOTES_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          EXIF_NOTES_KEYSTORE_PWD: ${{ secrets.ANDROID_KEYSTORE_PWD }}
+          EXIF_NOTES_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          EXIF_NOTES_SIGNING_KEY_PWD: ${{ secrets.ANDROID_SIGNING_KEY_PWD }}
+          EXIF_NOTES_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: |
+          : "${EXIF_NOTES_KEYSTORE_BASE64:?Missing ANDROID_KEYSTORE_BASE64 secret}"
+          : "${EXIF_NOTES_KEYSTORE_PWD:?Missing ANDROID_KEYSTORE_PWD secret}"
+          : "${EXIF_NOTES_SIGNING_KEY_ALIAS:?Missing ANDROID_SIGNING_KEY_ALIAS secret}"
+          : "${EXIF_NOTES_SIGNING_KEY_PWD:?Missing ANDROID_SIGNING_KEY_PWD secret}"
+          : "${EXIF_NOTES_GOOGLE_MAPS_API_KEY:?Missing GOOGLE_MAPS_API_KEY secret}"
+
+          umask 077
+          EXIF_NOTES_KEYSTORE_PATH=$(mktemp "$RUNNER_TEMP/exif-notes-keystore.XXXXXX.jks")
+          export EXIF_NOTES_KEYSTORE_PATH
+          trap 'rm -f -- "$EXIF_NOTES_KEYSTORE_PATH"' EXIT
+          printf '%s' "$EXIF_NOTES_KEYSTORE_BASE64" | base64 --decode > "$EXIF_NOTES_KEYSTORE_PATH"
+          unset EXIF_NOTES_KEYSTORE_BASE64
+          bash ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Verify APK and collect release files
+        id: package
+        shell: bash
+        run: |
+          apk_dir=app/build/outputs/apk/release
+          metadata="$apk_dir/output-metadata.json"
+          version_name=$(jq -er '.elements | select(length == 1) | .[0].versionName' "$metadata")
+          version_code=$(jq -er '.elements[0].versionCode' "$metadata")
+          apk_file=$(jq -er '.elements[0].outputFile' "$metadata")
+          if [[ ! "$version_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! "$version_code" =~ ^[1-9][0-9]*$ ]]; then
+            echo '::error::Set a numeric versionCode and a MAJOR.MINOR.PATCH versionName in app/build.gradle.kts.'
+            exit 1
+          fi
+
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$apksigner" verify "$apk_dir/$apk_file"
+          mapping=app/build/outputs/mapping/release/mapping.txt
+          test -s "$mapping"
+
+          mkdir release-assets
+          cp "$apk_dir/$apk_file" "release-assets/exif-notes-v$version_name.apk"
+          cp "$mapping" release-assets/mapping.txt
+          echo "tag=v$version_name" >> "$GITHUB_OUTPUT"
+          echo "version-code=$version_code" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK and R8 mapping
+        uses: actions/upload-artifact@v7
+        with:
+          name: exif-notes-${{ steps.package.outputs.tag }}-${{ steps.package.outputs.version-code }}
+          path: release-assets/
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub release draft
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: exif-notes-${{ needs.package.outputs.tag }}-${{ needs.package.outputs.version-code }}
+          path: release-assets
+
+      - name: Create draft with APK and mapping
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.package.outputs.tag }}
+        run: |
+          existing_tag=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" \
+            --jq ".[] | select(.ref == \"refs/tags/$RELEASE_TAG\") | .ref")
+          existing_release=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .tag_name")
+          if [[ -n "$existing_tag" || -n "$existing_release" ]]; then
+            echo "::error::A tag or release already exists for $RELEASE_TAG."
+            exit 1
+          fi
+
+          gh release create "$RELEASE_TAG" \
+            "release-assets/exif-notes-$RELEASE_TAG.apk" release-assets/mapping.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Exif Notes $RELEASE_TAG" --generate-notes --draft

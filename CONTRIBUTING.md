@@ -40,19 +40,35 @@ AI-assisted contributions should be based on a clear, agreed problem. Contributo
 
 ### Development setup
 
-Use Android Studio with JDK 17 and Android SDK Platform 37. The project includes a Gradle wrapper; run commands from the repository root. The root-level `googlemapsapi.properties` and `keystore.properties` files are local configuration and must never be committed.
+Use Android Studio with JDK 17 and Android SDK Platform 37. Run the Gradle wrapper from the repository root. For regular development, `./gradlew :app:assembleDebug` (Windows `gradlew.bat :app:assembleDebug`) uses Android's default debug keystore when `keystore.properties` is absent. General development and tests can run without a Google API key.
 
-The app's `app/build.gradle.kts` reads the Google API key from `googlemapsapi.properties`. A key is not needed for general code changes or tests, but is needed to exercise map and location integrations. The file should contain:
+#### Release build environment variables
+
+For `:app:assembleRelease`, set these variables in the environment that launches Gradle.
+
+| Variable | Value |
+| --- | --- |
+| `EXIF_NOTES_KEYSTORE_PATH` | Absolute path to the keystore file. |
+| `EXIF_NOTES_KEYSTORE_PWD` | Keystore password. |
+| `EXIF_NOTES_SIGNING_KEY_ALIAS` | Alias of the key Gradle uses to sign the APK. |
+| `EXIF_NOTES_SIGNING_KEY_PWD` | Password for the signing key. |
+| `EXIF_NOTES_GOOGLE_MAPS_API_KEY` | Google API key for map and location integrations in the release build. |
+
+In GitHub Actions, the release workflow decodes `EXIF_NOTES_KEYSTORE_BASE64` into a temporary file and sets `EXIF_NOTES_KEYSTORE_PATH` to its path. For a local release build, point `EXIF_NOTES_KEYSTORE_PATH` directly to a keystore kept outside the repository. Ask the maintainers about the intended contributor signing setup. Keep keystores, passwords, and API keys out of Git.
+
+Configure the Google API key with access to the Maps SDK for Android, Places SDK for Android, Geocoding API and Time Zone API. Restrict it to the APIs and applications that need it. [Google Maps Platform](https://mapsplatform.google.com/)
+
+#### Deprecated local properties files
+
+The root-level `googlemapsapi.properties` and `keystore.properties` files are deprecated. Exif Notes will remove support for both in a future release. Release builds prefer the environment variables above and fall back to the corresponding properties file when its environment configuration is absent. Debug builds still use `googlemapsapi.properties` for the Google API key and `keystore.properties` for custom signing when those files are present. Keep both files out of Git.
+
+`googlemapsapi.properties` expects this property.
 
 ```properties
 googleMapsKey=<locally restricted Google API key>
 ```
 
-Configure the key with access to the Maps SDK for Android, Places SDK for Android, Geocoding API and Time Zone API. See [Google Maps Platform](https://mapsplatform.google.com/) for key setup and restrict the key to the APIs and applications that need it. Never commit the key.
-
-The app currently assigns its custom `config` signing configuration to both debug and release builds. For an installable local build, configure the appropriate local signing properties; ask the maintainers about the intended contributor setup rather than using or requesting production signing credentials. Never commit keystore files or passwords.
-
-If needed, the root-level `keystore.properties` uses these property names (replace the placeholders with local values; do not commit the file):
+`keystore.properties` expects these properties.
 
 ```properties
 storeFileMac=/absolute/path/to/your-keystore.jks
@@ -61,8 +77,6 @@ storePassword=<local-keystore-password>
 keyAlias=<local-key-alias>
 keyPassword=<local-key-password>
 ```
-
-Once Android Studio has installed the required SDK components and local signing is configured, build the debug app with `./gradlew :app:assembleDebug` (Windows: `gradlew.bat :app:assembleDebug`).
 
 ### Running automated tests
 
