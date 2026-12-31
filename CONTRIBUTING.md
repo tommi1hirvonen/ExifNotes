@@ -91,9 +91,9 @@ The `CREATE_*` statements define the frozen v25 baseline. Do not change them for
 The repository includes a deterministic demo dataset for manual testing and feature demos. Instead of committing a binary `.db` snapshot that could drift behind schema migrations, the database is built on demand through the production schema and `:data` repositories (`DemoDatabaseSeed` and `DemoDatabaseGeneratorTest`), validated with `ExifNotesIntegrityCheck`, and written to `data/build/demo/exifnotes-demo.db` (gitignored).
 
 It includes:
-- 4 cameras: Nikon FM2, Canon A-1, Olympus XA (fixed lens), and Hasselblad 500C/M (120 6×6).
-- 8 interchangeable lenses (including a zoom lens and custom aperture values) plus the Olympus XA's fixed lens.
-- 8 filters and accessories covering every `AttachmentType` (filters, lens hood, teleconverter, focal reducer, extension tube).
+- 5 cameras, including the Nikon FM2, Canon A-1, Hasselblad 500C/M (120 6×6), and the fixed-lens Olympus XA and Olympus 35 RC.
+- 8 interchangeable lenses (including a zoom lens and custom aperture values) plus the two fixed lenses.
+- 11 filters and accessories covering every `AttachmentType` (filters, lens hood, teleconverter, focal reducer, extension tube). Thread-size matches include 52 mm and 62 mm filters for interchangeable lenses and a 43.5 mm Skylight filter used on the Olympus 35 RC in *Berlin Long Weekend – Night*.
 - Pre-added film stocks plus 1 custom stock, 8 labels, and 7 rolls (206 frames) with GPS routes, time zones, multiple exposures, flash, and all `LightSource` values.
 - 4 sample complementary pictures in [`demo/pictures/`](demo/pictures/README.md) attached to *Helsinki Autumn (In Progress)*.
 

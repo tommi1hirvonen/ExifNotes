@@ -76,7 +76,7 @@ class DemoDatabaseGeneratorTest {
 
         // Gear counts & coverage
         val cameras = dbFixture.cameraRepository.cameras
-        assertEquals(4, cameras.size)
+        assertEquals(5, cameras.size)
         assertTrue(cameras.any { it.isFixedLens })
         assertTrue(cameras.any { it.isNotFixedLens })
 
@@ -84,12 +84,29 @@ class DemoDatabaseGeneratorTest {
         val lenses = dbFixture.lensRepository.lenses
         assertEquals(8, lenses.size)
         assertTrue(cameras.first { it.model == "XA" }.lens != null)
+        val olympus35Rc = cameras.single { it.make == "Olympus" && it.model == "35 RC" }
+        val fixedLens = requireNotNull(olympus35Rc.lens)
+        assertEquals(43.5, fixedLens.threadSize)
         assertTrue(lenses.any { it.minFocalLength != it.maxFocalLength })
         assertTrue(lenses.any { it.customApertureValues.isNotEmpty() })
+        assertEquals(setOf(52.0, 62.0), lenses.mapNotNull { it.threadSize }.toSet())
 
         val filters = dbFixture.filterRepository.filters
-        assertEquals(8, filters.size)
+        assertEquals(11, filters.size)
         assertEquals(AttachmentType.entries.toSet(), filters.map { it.type }.toSet())
+        val skylight = filters.single { it.make == "Olympus" && it.model == "Skylight 1A" }
+        assertTrue(skylight.matchesThreadSize(fixedLens))
+        assertTrue(skylight.id in fixedLens.filterIds)
+        val allLenses = lenses + cameras.mapNotNull { it.lens }
+        val threadedFilters = filters.filter { it.threadSize != null }
+        threadedFilters.forEach { filter ->
+            val linkedLenses = allLenses.filter { filter.id in it.filterIds }
+            assertTrue("${filter.name} must have compatible links", linkedLenses.isNotEmpty())
+            assertTrue("${filter.name} must match all linked lenses", linkedLenses.all(filter::matchesThreadSize))
+        }
+        assertTrue(threadedFilters.any { filter ->
+            lenses.any { filter.id !in it.filterIds && filter.matchesThreadSize(it) }
+        })
 
         // Film stocks include custom stock
         val filmStocks = dbFixture.filmStockRepository.filmStocks
@@ -131,6 +148,15 @@ class DemoDatabaseGeneratorTest {
         assertTrue(allFrames.any { it.filters.any { f -> f.type == AttachmentType.FocalReducer } })
         assertTrue(allFrames.any { it.filters.any { f -> f.type == AttachmentType.ExtensionTube } })
         assertTrue(allFrames.any { it.filters.any { f -> f.type == AttachmentType.Accessory } })
+        assertTrue(allFrames.any { it.lens?.id == fixedLens.id && it.filters.any { f -> f.id == skylight.id } })
+        allFrames.forEach { frame ->
+            frame.filters.filter { it.threadSize != null }.forEach { filter ->
+                assertTrue(
+                    "Frame ${frame.count} on roll ${frame.rollId} must use a linked, matching ${filter.name}",
+                    frame.lens?.let { filter.id in it.filterIds && filter.matchesThreadSize(it) } == true
+                )
+            }
+        }
 
         // Complementary pictures referenced by frames exist in repo demo/pictures/
         val expectedPictures = setOf(

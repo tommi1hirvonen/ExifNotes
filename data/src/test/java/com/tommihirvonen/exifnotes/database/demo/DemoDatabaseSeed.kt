@@ -45,7 +45,7 @@ internal object DemoDatabaseSeed {
     private data class GearSet(
         val nikonFm2: Camera,
         val canonA1: Camera,
-        val olympusXa: Camera,
+        val olympus35Rc: Camera,
         val hasselblad500cm: Camera,
         val nikon28: Lens,
         val nikon50: Lens,
@@ -56,9 +56,12 @@ internal object DemoDatabaseSeed {
         val canon135: Lens,
         val hasselblad80: Lens,
         val bwUv: Filter,
-        val hoyaCpl: Filter,
+        val hoyaCpl52: Filter,
+        val hoyaCpl62: Filter,
         val bwYellow: Filter,
         val hoyaNd8: Filter,
+        val olympusSkylight: Filter,
+        val hasselbladYellow: Filter,
         val nikonHood: Filter,
         val nikonTc201: Filter,
         val focalReducer: Filter,
@@ -118,7 +121,7 @@ internal object DemoDatabaseSeed {
                 format = Format.MM35
             )
         )
-        val olympusXa = fixture.cameraRepository.addCamera(
+        fixture.cameraRepository.addCamera(
             Camera(
                 make = "Olympus",
                 model = "XA",
@@ -149,6 +152,24 @@ internal object DemoDatabaseSeed {
                 format = Format.MediumFormat66
             )
         )
+        val olympus35Rc = fixture.cameraRepository.addCamera(
+            Camera(
+                make = "Olympus",
+                model = "35 RC",
+                minShutter = "1/15",
+                maxShutter = "1/500",
+                shutterIncrements = Increment.Full,
+                format = Format.MM35,
+                lens = Lens(
+                    minAperture = "2.8",
+                    maxAperture = "22",
+                    minFocalLength = 42,
+                    maxFocalLength = 42,
+                    apertureIncrements = Increment.Half,
+                    threadSize = 43.5
+                )
+            )
+        )
 
         // Nikon F-mount lenses
         val nikon28 = fixture.lensRepository.addLens(
@@ -160,7 +181,8 @@ internal object DemoDatabaseSeed {
                 maxAperture = "22",
                 minFocalLength = 28,
                 maxFocalLength = 28,
-                apertureIncrements = Increment.Full
+                apertureIncrements = Increment.Full,
+                threadSize = 52.0
             )
         )
         val nikon50 = fixture.lensRepository.addLens(
@@ -172,7 +194,8 @@ internal object DemoDatabaseSeed {
                 maxAperture = "16",
                 minFocalLength = 50,
                 maxFocalLength = 50,
-                apertureIncrements = Increment.Full
+                apertureIncrements = Increment.Full,
+                threadSize = 52.0
             )
         )
         val nikon105 = fixture.lensRepository.addLens(
@@ -184,19 +207,21 @@ internal object DemoDatabaseSeed {
                 maxAperture = "32",
                 minFocalLength = 105,
                 maxFocalLength = 105,
-                apertureIncrements = Increment.Third
+                apertureIncrements = Increment.Third,
+                threadSize = 52.0
             )
         )
         val nikon35to70 = fixture.lensRepository.addLens(
             Lens(
                 make = "Nikon",
-                model = "Nikkor 35-70mm f/3.5 AI-S",
-                serialNumber = "792341",
+                model = "Zoom-Nikkor 35-70mm f/3.5 AI-S Macro",
+                serialNumber = "827341",
                 minAperture = "3.5",
                 maxAperture = "22",
                 minFocalLength = 35,
                 maxFocalLength = 70,
-                apertureIncrements = Increment.Half
+                apertureIncrements = Increment.Half,
+                threadSize = 62.0
             )
         )
 
@@ -204,46 +229,49 @@ internal object DemoDatabaseSeed {
         val canon24 = fixture.lensRepository.addLens(
             Lens(
                 make = "Canon",
-                model = "FD 24mm f/2.8",
+                model = "New FD 24mm f/2.8",
                 serialNumber = "841092",
                 minAperture = "2.8",
                 maxAperture = "22",
                 minFocalLength = 24,
                 maxFocalLength = 24,
-                apertureIncrements = Increment.Half
+                apertureIncrements = Increment.Half,
+                threadSize = 52.0
             )
         )
         val canon50 = fixture.lensRepository.addLens(
             Lens(
                 make = "Canon",
-                model = "FD 50mm f/1.8",
+                model = "New FD 50mm f/1.8",
                 serialNumber = "3104821",
                 minAperture = "1.8",
                 maxAperture = "16",
                 minFocalLength = 50,
                 maxFocalLength = 50,
                 apertureIncrements = Increment.Half,
-                customApertureValues = listOf(2.2f)
+                customApertureValues = listOf(2.2f),
+                threadSize = 52.0
             )
         )
         val canon135 = fixture.lensRepository.addLens(
             Lens(
                 make = "Canon",
-                model = "FD 135mm f/2.8",
+                model = "New FD 135mm f/2.8",
                 serialNumber = "502914",
                 minAperture = "2.8",
                 maxAperture = "32",
                 minFocalLength = 135,
                 maxFocalLength = 135,
-                apertureIncrements = Increment.Half
+                apertureIncrements = Increment.Half,
+                threadSize = 52.0
             )
         )
 
-        // Hasselblad V-mount lens
+        // The Planar C takes Bay 50 bayonet filters.
         val hasselblad80 = fixture.lensRepository.addLens(
             Lens(
                 make = "Carl Zeiss",
-                model = "Planar 80mm f/2.8",
+                model = "Planar 80mm f/2.8 C",
                 serialNumber = "6034921",
                 minAperture = "2.8",
                 maxAperture = "22",
@@ -264,16 +292,25 @@ internal object DemoDatabaseSeed {
 
         // Filters & accessories covering all AttachmentType variants
         val bwUv = fixture.filterRepository.addFilter(
-            Filter(make = "B+W", model = "010 UV-Haze", type = AttachmentType.Filter, factor = 1.0)
+            Filter(make = "B+W", model = "010 UV-Haze", threadSize = 52.0)
         )
-        val hoyaCpl = fixture.filterRepository.addFilter(
-            Filter(make = "Hoya", model = "Circular Polarizer", type = AttachmentType.Filter, factor = 1.0)
+        val hoyaCpl52 = fixture.filterRepository.addFilter(
+            Filter(make = "Hoya", model = "Circular Polarizer", threadSize = 52.0)
+        )
+        val hoyaCpl62 = fixture.filterRepository.addFilter(
+            Filter(make = "Hoya", model = "Circular Polarizer", threadSize = 62.0)
         )
         val bwYellow = fixture.filterRepository.addFilter(
-            Filter(make = "B+W", model = "022 Yellow #8", type = AttachmentType.Filter, factor = 1.0)
+            Filter(make = "B+W", model = "022 Yellow #8", threadSize = 52.0)
         )
         val hoyaNd8 = fixture.filterRepository.addFilter(
-            Filter(make = "Hoya", model = "ND8 (3-stop)", type = AttachmentType.Filter, factor = 1.0)
+            Filter(make = "Hoya", model = "ND8 (3-stop)", threadSize = 62.0)
+        )
+        val olympusSkylight = fixture.filterRepository.addFilter(
+            Filter(make = "Olympus", model = "Skylight 1A", threadSize = 43.5)
+        )
+        val hasselbladYellow = fixture.filterRepository.addFilter(
+            Filter(make = "Hasselblad", model = "Bay 50 Yellow 1.5×")
         )
         val nikonHood = fixture.filterRepository.addFilter(
             Filter(make = "Nikon", model = "HN-1 Metal Lens Hood", type = AttachmentType.Accessory, factor = 1.0)
@@ -292,15 +329,16 @@ internal object DemoDatabaseSeed {
         listOf(nikon28, nikon50, nikon105, canon24, canon50).forEach {
             fixture.lensFilterRepository.addLensFilterLink(bwUv, it)
         }
-        listOf(nikon28, nikon35to70, canon24, canon50, hasselblad80).forEach {
-            fixture.lensFilterRepository.addLensFilterLink(hoyaCpl, it)
+        listOf(nikon28, canon24, canon50, canon135).forEach {
+            fixture.lensFilterRepository.addLensFilterLink(hoyaCpl52, it)
         }
-        listOf(nikon28, nikon50, nikon105, hasselblad80).forEach {
+        listOf(nikon28, nikon50, nikon105).forEach {
             fixture.lensFilterRepository.addLensFilterLink(bwYellow, it)
         }
-        listOf(nikon28, nikon35to70, canon24).forEach {
-            fixture.lensFilterRepository.addLensFilterLink(hoyaNd8, it)
-        }
+        fixture.lensFilterRepository.addLensFilterLink(hoyaCpl62, nikon35to70)
+        fixture.lensFilterRepository.addLensFilterLink(hoyaNd8, nikon35to70)
+        fixture.lensFilterRepository.addLensFilterLink(olympusSkylight, requireNotNull(olympus35Rc.lens))
+        fixture.lensFilterRepository.addLensFilterLink(hasselbladYellow, hasselblad80)
         fixture.lensFilterRepository.addLensFilterLink(nikonHood, nikon28)
         fixture.lensFilterRepository.addLensFilterLink(nikonTc201, nikon105)
         fixture.lensFilterRepository.addLensFilterLink(focalReducer, canon50)
@@ -310,7 +348,7 @@ internal object DemoDatabaseSeed {
         return GearSet(
             nikonFm2 = nikonFm2,
             canonA1 = canonA1,
-            olympusXa = olympusXa,
+            olympus35Rc = olympus35Rc,
             hasselblad500cm = hasselblad500cm,
             nikon28 = nikon28,
             nikon50 = nikon50,
@@ -321,9 +359,12 @@ internal object DemoDatabaseSeed {
             canon135 = canon135,
             hasselblad80 = hasselblad80,
             bwUv = bwUv,
-            hoyaCpl = hoyaCpl,
+            hoyaCpl52 = hoyaCpl52,
+            hoyaCpl62 = hoyaCpl62,
             bwYellow = bwYellow,
             hoyaNd8 = hoyaNd8,
+            olympusSkylight = olympusSkylight,
+            hasselbladYellow = hasselbladYellow,
             nikonHood = nikonHood,
             nikonTc201 = nikonTc201,
             focalReducer = focalReducer,
@@ -405,6 +446,7 @@ internal object DemoDatabaseSeed {
             val wp = waypoints[(i - 1) % waypoints.size]
             val jitter = ((i - 1) / waypoints.size) * 0.00045
             val lens = when {
+                i == 12 -> gear.nikon28
                 i % 5 == 0 -> gear.nikon105
                 i % 2 == 0 -> gear.nikon50
                 else -> gear.nikon28
@@ -488,7 +530,7 @@ internal object DemoDatabaseSeed {
                 else -> gear.canon50
             }
             val filters = when {
-                i % 5 == 0 -> listOf(gear.hoyaCpl)
+                i % 5 == 0 -> listOf(gear.hoyaCpl52)
                 i == 14 -> listOf(gear.focalReducer)
                 else -> emptyList()
             }
@@ -562,7 +604,7 @@ internal object DemoDatabaseSeed {
             val lens = when {
                 isMacro -> gear.nikon50
                 isTelephoto -> gear.nikon105
-                i % 3 == 0 -> gear.nikon35to70
+                isLongExposure || i % 3 == 0 -> gear.nikon35to70
                 else -> gear.nikon28
             }
             val focalLength = if (lens.id == gear.nikon35to70.id) {
@@ -573,8 +615,8 @@ internal object DemoDatabaseSeed {
             val filters = when {
                 isMacro -> listOf(gear.extensionTube)
                 isTelephoto -> listOf(gear.nikonTc201)
-                isLongExposure -> listOf(gear.hoyaNd8, gear.hoyaCpl)
-                i % 4 == 0 -> listOf(gear.hoyaCpl)
+                isLongExposure -> listOf(gear.hoyaNd8, gear.hoyaCpl62)
+                i % 4 == 0 -> listOf(if (lens == gear.nikon35to70) gear.hoyaCpl62 else gear.hoyaCpl52)
                 else -> emptyList()
             }
             fixture.frameRepository.addFrame(
@@ -678,7 +720,7 @@ internal object DemoDatabaseSeed {
                     flashUsed = false,
                     lightSource = if (i % 3 == 0) LightSource.Cloudy else LightSource.Daylight,
                     lens = lens,
-                    filters = if (i % 6 == 0) listOf(gear.hoyaCpl) else emptyList()
+                    filters = if (i % 6 == 0) listOf(gear.hoyaCpl52) else emptyList()
                 )
             )
         }
@@ -696,8 +738,8 @@ internal object DemoDatabaseSeed {
                 name = "Berlin Long Weekend – Night",
                 date = start,
                 unloaded = start.plusDays(1).plusHours(2),
-                note = "Handheld night walk with the pocket Olympus XA. Waiting to send for ECN-2 lab.",
-                camera = gear.olympusXa,
+                note = "Night walk with the Olympus 35 RC. Waiting to send for ECN-2 lab.",
+                camera = gear.olympus35Rc,
                 filmStock = stock,
                 iso = 800,
                 format = Format.MM35,
@@ -714,7 +756,8 @@ internal object DemoDatabaseSeed {
             Waypoint(52.5200, 13.4095, "Marx-Engels-Forum, Berlin", "Wet cobblestones mirroring the tower"),
             Waypoint(52.5177, 13.3890, "Friedrichstraße Station, Berlin", "Headlights streaking under the bridge")
         )
-        val shutters = listOf("1/15", "1/30", "1/8", "1/4", "1/60", "1/2", "B")
+        val lens = requireNotNull(gear.olympus35Rc.lens)
+        val shutters = listOf("1/15", "1/30", "1/15", "B", "1/60", "1/30", "B")
         val apertures = listOf("2.8", "2.8", "4.0", "2.8", "5.6", "2.8", "8")
         for (i in 1..36) {
             val wp = waypoints[(i - 1) % waypoints.size]
@@ -738,13 +781,13 @@ internal object DemoDatabaseSeed {
                     note = if (flash) "Fill flash portrait of friend outside café" else wp.note,
                     location = LatLng(wp.lat + jitter * 0.7, wp.lng + jitter),
                     formattedAddress = if (i % 10 == 0) null else wp.address,
-                    focalLength = 35,
+                    focalLength = lens.minFocalLength,
                     exposureComp = if (i % 8 == 0) "+1 1/3" else null,
                     noOfExposures = 1,
                     flashUsed = flash,
                     lightSource = light,
-                    lens = gear.olympusXa.lens,
-                    filters = emptyList()
+                    lens = lens,
+                    filters = if (i % 4 == 0) listOf(gear.olympusSkylight) else emptyList()
                 )
             )
         }
@@ -805,7 +848,7 @@ internal object DemoDatabaseSeed {
                     pictureFilename = samplePictures[i],
                     lightSource = if (i % 2 == 0) LightSource.Cloudy else LightSource.Daylight,
                     lens = lens,
-                    filters = if (i == 5) listOf(gear.hoyaCpl) else emptyList()
+                    filters = if (i == 5) listOf(gear.hoyaCpl52) else emptyList()
                 )
             )
         }
@@ -860,7 +903,7 @@ internal object DemoDatabaseSeed {
                     flashUsed = false,
                     lightSource = if (i % 3 == 0) LightSource.Sunny else LightSource.Daylight,
                     lens = gear.hasselblad80,
-                    filters = if (i % 2 == 0) listOf(gear.bwYellow) else listOf(gear.hoyaCpl)
+                    filters = if (i % 2 == 0) listOf(gear.hasselbladYellow) else emptyList()
                 )
             )
         }
