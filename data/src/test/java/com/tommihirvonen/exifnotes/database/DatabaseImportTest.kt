@@ -14,6 +14,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import com.tommihirvonen.exifnotes.data.Database
+import com.tommihirvonen.exifnotes.data.DatabaseImportResult
 import com.tommihirvonen.exifnotes.data.constants.KEY_CAMERA_MAKE
 import com.tommihirvonen.exifnotes.data.constants.KEY_CAMERA_MODEL
 import com.tommihirvonen.exifnotes.data.constants.KEY_CAMERA_SHUTTER_INCREMENTS
@@ -21,7 +22,6 @@ import com.tommihirvonen.exifnotes.data.constants.KEY_CAMERA_EXPOSURE_COMP_INCRE
 import com.tommihirvonen.exifnotes.data.constants.TABLE_CAMERAS
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -55,10 +55,13 @@ class DatabaseImportTest {
     }
 
     @Test
-    fun nonExistentFile_returnsFalse() {
+    fun nonExistentFile_reportsInvalidBackup() {
         val db = Database(context).also { database = it }
         db.writableDatabase
-        assertFalse(db.importDatabase(File(context.cacheDir, "non_existent.db").absolutePath))
+        assertEquals(
+            DatabaseImportResult.INVALID_BACKUP,
+            db.importDatabase(File(context.cacheDir, "non_existent.db").absolutePath)
+        )
     }
 
     @Test
@@ -79,7 +82,7 @@ class DatabaseImportTest {
         assertEquals(listOf("ActiveModel"), getCameraModels(db.readableDatabase))
 
         // Import the new file
-        assertTrue(db.importDatabase(importFile.absolutePath))
+        assertEquals(DatabaseImportResult.SUCCESS, db.importDatabase(importFile.absolutePath))
 
         // Verify active database now contains only imported data
         assertEquals(listOf("ImportedModel"), getCameraModels(db.readableDatabase))
@@ -95,7 +98,7 @@ class DatabaseImportTest {
             writeBytes("not a valid sqlite database header at all".toByteArray())
         }
 
-        assertFalse(db.importDatabase(corruptFile.absolutePath))
+        assertEquals(DatabaseImportResult.INVALID_BACKUP, db.importDatabase(corruptFile.absolutePath))
 
         // Verify original data is preserved
         assertEquals(listOf("PreservedModel"), getCameraModels(db.readableDatabase))
@@ -114,7 +117,10 @@ class DatabaseImportTest {
             foreignDb.execSQL("DROP TABLE $TABLE_CAMERAS;")
         }
 
-        assertFalse(db.importDatabase(invalidSchemaFile.absolutePath))
+        assertEquals(
+            DatabaseImportResult.INTEGRITY_CHECK_FAILED,
+            db.importDatabase(invalidSchemaFile.absolutePath)
+        )
 
         // Verify original data is preserved
         assertEquals(listOf("PreservedModel"), getCameraModels(db.readableDatabase))

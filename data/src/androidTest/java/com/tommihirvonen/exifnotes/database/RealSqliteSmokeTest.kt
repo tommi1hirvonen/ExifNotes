@@ -16,11 +16,11 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tommihirvonen.exifnotes.data.Database
+import com.tommihirvonen.exifnotes.data.DatabaseImportResult
 import com.tommihirvonen.exifnotes.data.constants.*
 import com.tommihirvonen.exifnotes.data.integrity.ExifNotesIntegrityCheck
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -152,7 +152,7 @@ class RealSqliteSmokeTest {
     }
 
     @Test
-    fun importDatabase_withCorruptFile_returnsFalseAndPreservesPreviousDatabase() {
+    fun importDatabase_withCorruptFile_reportsInvalidBackupAndPreservesPreviousDatabase() {
         val db = Database(context).also { database = it }
         insertCamera(db.writableDatabase, "PreservedMake", "PreservedModel")
         db.close()
@@ -161,13 +161,7 @@ class RealSqliteSmokeTest {
             writeBytes("not a valid sqlite database header at all".toByteArray())
         }
 
-        // Database.importDatabase shows a Toast on error paths, which requires a Looper.
-        var imported = true
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            imported = db.importDatabase(corruptFile.absolutePath)
-        }
-
-        assertFalse(imported)
+        assertEquals(DatabaseImportResult.INVALID_BACKUP, db.importDatabase(corruptFile.absolutePath))
         assertEquals(listOf("PreservedModel"), getCameraModels(db.readableDatabase))
     }
 
@@ -179,7 +173,7 @@ class RealSqliteSmokeTest {
         assertTrue(live.enableWriteAheadLogging())
         insertCamera(live, "ActiveMake", "ActiveModel")
 
-        assertTrue(db.importDatabase(importFile.absolutePath))
+        assertEquals(DatabaseImportResult.SUCCESS, db.importDatabase(importFile.absolutePath))
         val imported = db.readableDatabase
         assertEquals(28, imported.version)
         assertTrue(ExifNotesIntegrityCheck(imported).runCheck())
@@ -201,12 +195,7 @@ class RealSqliteSmokeTest {
         val live = db.writableDatabase
         insertCamera(live, "ActiveMake", "ActiveModel")
 
-        var imported = true
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            imported = db.importDatabase(importFile.absolutePath)
-        }
-
-        assertFalse(imported)
+        assertEquals(DatabaseImportResult.INVALID_BACKUP, db.importDatabase(importFile.absolutePath))
         assertSame(live, db.readableDatabase)
         db.close()
         assertEquals(28, db.readableDatabase.version)

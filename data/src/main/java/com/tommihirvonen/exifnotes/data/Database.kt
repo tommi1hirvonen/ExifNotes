@@ -35,6 +35,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import androidx.core.database.sqlite.transaction
 
+enum class DatabaseImportResult {
+    SUCCESS,
+    INVALID_BACKUP,
+    NEWER_VERSION,
+    INTEGRITY_CHECK_FAILED
+}
+
 /**
  * FilmDbHelper is the SQL database class that holds all the information
  * the user stores in the app. This class provides all necessary CRUD operations as well as
@@ -219,12 +226,12 @@ class Database private constructor(
 
     /**
      * Migrates and validates a backup before replacing the live database.
-     * Returns false for a missing or invalid backup and throws IOException for file operation failures.
+     * Returns the outcome of validation or import. File operation failures throw IOException.
      */
     @Throws(IOException::class)
-    fun importDatabase(importDatabasePath: String): Boolean {
+    fun importDatabase(importDatabasePath: String): DatabaseImportResult {
         val source = File(importDatabasePath)
-        if (!source.exists()) return false
+        if (!source.exists()) return DatabaseImportResult.INVALID_BACKUP
 
         val live = getDatabaseFile()
         val directory = checkNotNull(live.parentFile)
@@ -232,24 +239,24 @@ class Database private constructor(
         val staged = File.createTempFile("filmnotes-import-", ".db", directory)
         try {
             source.copyTo(staged, overwrite = true)
-            if (!validateImport(staged)) return false
+            val validation = validateImport(staged)
+            if (validation != DatabaseImportResult.SUCCESS) return validation
             prepareStandaloneDatabase(staged)
             replaceDatabase(live, staged)
-            return true
+            return DatabaseImportResult.SUCCESS
         } finally {
             SQLiteDatabase.deleteDatabase(staged)
         }
     }
 
-    private fun validateImport(staged: File): Boolean {
+    private fun validateImport(staged: File): DatabaseImportResult {
         val valid = try {
             // Version zero would make SQLiteOpenHelper create a fresh database.
             val version = SQLiteDatabase.openDatabase(
                 staged.absolutePath, null, SQLiteDatabase.OPEN_READWRITE
             ) { }.use { it.version }
-            if (version !in 1..databaseVersion) {
-                throw SQLiteException("Unsupported backup database version: $version")
-            }
+            if (version < 1) return DatabaseImportResult.INVALID_BACKUP
+            if (version > databaseVersion) return DatabaseImportResult.NEWER_VERSION
 
             Database(context, databaseVersion, staged.name).use { helper ->
                 val db = helper.writableDatabase
@@ -259,13 +266,13 @@ class Database private constructor(
                 quickCheckPassed && ExifNotesIntegrityCheck(db).runCheck()
             }
         } catch (_: SQLiteException) {
-            Toast.makeText(context, R.string.CouldNotReadDatabase, Toast.LENGTH_LONG).show()
-            return false
+            return DatabaseImportResult.INVALID_BACKUP
         }
-        if (!valid) {
-            Toast.makeText(context, R.string.IntegrityCheckFailed, Toast.LENGTH_LONG).show()
+        return if (valid) {
+            DatabaseImportResult.SUCCESS
+        } else {
+            DatabaseImportResult.INTEGRITY_CHECK_FAILED
         }
-        return valid
     }
 
     @Synchronized

@@ -23,6 +23,7 @@ import com.tommihirvonen.exifnotes.core.entities.AttachmentType
 import com.tommihirvonen.exifnotes.core.entities.LightSource
 import com.tommihirvonen.exifnotes.core.entities.RollFilterMode
 import com.tommihirvonen.exifnotes.data.Database
+import com.tommihirvonen.exifnotes.data.DatabaseImportResult
 import com.tommihirvonen.exifnotes.data.integrity.ExifNotesIntegrityCheck
 import com.tommihirvonen.exifnotes.database.fixtures.DatabaseTestFixture
 import org.junit.After
@@ -175,8 +176,9 @@ class DemoDatabaseGeneratorTest {
         val importTarget = Database(context)
         try {
             importTarget.writableDatabase
-            assertTrue(
+            assertEquals(
                 "Exported demo database must pass Database.importDatabase",
+                DatabaseImportResult.SUCCESS,
                 importTarget.importDatabase(exportedFile.absolutePath)
             )
             assertFalse(

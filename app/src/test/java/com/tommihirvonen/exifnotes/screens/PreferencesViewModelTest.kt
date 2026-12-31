@@ -207,7 +207,7 @@ class PreferencesViewModelTest {
     }
 
     @Test
-    fun databaseImportFailureRestoresOriginalDataAndCleansUpTempFile() {
+    fun databaseImportReportsInvalidBackupAndPreservesOriginalData() {
         fixture.rollRepository.addRoll(Roll(name = "Preserved Roll", date = LocalDateTime.now()))
         val corruptCopy = File.createTempFile("app-corrupt-test", ".db", application.cacheDir).apply {
             writeBytes("not a database file".toByteArray())
@@ -220,9 +220,24 @@ class PreferencesViewModelTest {
         viewModel.importDatabase(android.net.Uri.parse("content://test/import"), { successMessage = it }, { error = it })
 
         assertEquals(null, successMessage)
-        assertEquals("Import failed", error)
+        assertEquals(application.getString(com.tommihirvonen.exifnotes.R.string.DatabaseImportInvalidBackup), error)
         assertFalse("Temporary cache file must be deleted even on failure", corruptCopy.exists())
         assertEquals(listOf("Preserved Roll"), fixture.rollRepository.getRolls(RollFilterMode.All).map { it.name })
+    }
+
+    @Test
+    fun databaseImportAsksUserToUpdateForNewerBackup() {
+        val newerBackup = File.createTempFile("app-newer-backup", ".db", application.cacheDir)
+        val currentVersion = fixture.database.writableDatabase.version
+        SQLiteDatabase.openOrCreateDatabase(newerBackup, null).use { it.version = currentVersion + 1 }
+        val documents = RecordingDocuments().apply { cachedFile = newerBackup }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var error: String? = null
+
+        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), { throw AssertionError(it) }, { error = it })
+
+        assertEquals(application.getString(com.tommihirvonen.exifnotes.R.string.DatabaseImportNewerVersion), error)
+        assertFalse(newerBackup.exists())
     }
 
     @Test
