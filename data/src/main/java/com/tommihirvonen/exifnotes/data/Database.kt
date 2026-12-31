@@ -41,25 +41,21 @@ import androidx.core.database.sqlite.transaction
  * export and import functionality.
  */
 @Singleton
-class Database : SQLiteOpenHelper {
-    private val context: Context
-    private val databaseVersion: Int
-
+class Database private constructor(
+    private val context: Context,
+    private val databaseVersion: Int,
+    databaseName: String
+) : SQLiteOpenHelper(context, databaseName, null, databaseVersion) {
     @Inject
     constructor(@ApplicationContext context: Context)
-            : super(context, DATABASE_NAME, null, DATABASE_VERSION) {
-        this.context = context
-        this.databaseVersion = DATABASE_VERSION
-    }
+            : this(context, DATABASE_VERSION, DATABASE_NAME)
 
     /** Used by migration tests to create a starting schema through this database class. */
     internal constructor(context: Context, databaseVersion: Int)
-            : super(context, DATABASE_NAME, null, databaseVersion) {
+            : this(context, databaseVersion, DATABASE_NAME) {
         require(databaseVersion in BASE_SCHEMA_VERSION..DATABASE_VERSION) {
             "Historical database creation is supported from version $BASE_SCHEMA_VERSION to $DATABASE_VERSION"
         }
-        this.context = context
-        this.databaseVersion = databaseVersion
     }
 
     companion object {
@@ -219,87 +215,104 @@ class Database : SQLiteOpenHelper {
      *
      * @return File referencing the database file used by this SQLite database
      */
-    fun getDatabaseFile(): File {
-        val databasePath = context.getDatabasePath(DATABASE_NAME).absolutePath
-        return File(databasePath)
-    }
+    fun getDatabaseFile(): File = context.getDatabasePath(databaseName)
 
     /**
-     * Imports a .db database file to be used as the database for this app.
-     * If the new database file cannot be copied, then throw IOException.
-     * If it cannot be opened as an SQLite database, return false and notify.
-     * If the file is corrupted, then it is discarded and the old database will be used.
-     * Return false and notify.
-     *
-     * @param importDatabasePath the path to the file which should be imported
-     * @return true if the database was imported successfully
-     * @throws IOException is thrown if the new database file cannot be opened
+     * Migrates and validates a backup before replacing the live database.
+     * Returns false for a missing or invalid backup and throws IOException for file operation failures.
      */
     @Throws(IOException::class)
     fun importDatabase(importDatabasePath: String): Boolean {
-        val newDb = File(importDatabasePath)
-        val oldDbBackup = File(context.getDatabasePath(DATABASE_NAME).absolutePath + "_backup")
-        val oldDb = getDatabaseFile()
-        if (newDb.exists()) {
-            close()
+        val source = File(importDatabasePath)
+        if (!source.exists()) return false
 
-            //Backup the old database file in case the new file is corrupted.
-            oldDb.copyTo(oldDbBackup, overwrite = true)
-
-            //Replace the old database file with the new one.
-            newDb.copyTo(oldDb, overwrite = true)
-
-            // Access the copied database so SQLiteHelper will cache it and mark it as created.
-            val success = booleanArrayOf(true)
-            val testDb = try {
-                SQLiteDatabase.openDatabase(
-                    getDatabaseFile().absolutePath, null,
-                    SQLiteDatabase.OPEN_READWRITE
-                ) {
-                    // If the database was corrupt, try to replace with the old backup.
-                    try {
-                        oldDbBackup.copyTo(oldDb, overwrite = true)
-                    } catch (e: IOException) {
-                        e.printStackTrace()
-                    }
-                    success[0] = false
-                }
-            } catch (_: SQLiteException) {
-                try {
-                    oldDbBackup.copyTo(oldDb, overwrite = true)
-                } catch (e: IOException) {
-                    e.printStackTrace()
-                }
-                Toast.makeText(
-                    context, context.resources.getString(R.string.CouldNotReadDatabase),
-                    Toast.LENGTH_LONG
-                ).show()
-                return false
-            }
-            testDb?.close()
-            if (!success[0]) {
-                try {
-                    oldDbBackup.copyTo(oldDb, overwrite = true)
-                } catch (e: IOException) {
-                    e.printStackTrace()
-                }
-                // If the new database file was corrupt, let the user know.
-                Toast.makeText(context, context.resources.getString(R.string.CouldNotReadDatabase),
-                        Toast.LENGTH_LONG).show()
-                return false
-            }
-            val integrityCheck = ExifNotesIntegrityCheck(readableDatabase)
-            if (!integrityCheck.runCheck()) {
-                //If the new database file failed the integrity check, replace it with the backup.
-                close()
-                oldDbBackup.copyTo(oldDb, overwrite = true)
-                Toast.makeText(context, context.resources.getString(R.string.IntegrityCheckFailed),
-                        Toast.LENGTH_LONG).show()
-                return false
-            }
+        val live = getDatabaseFile()
+        val directory = checkNotNull(live.parentFile)
+        directory.mkdirs()
+        val staged = File.createTempFile("filmnotes-import-", ".db", directory)
+        try {
+            source.copyTo(staged, overwrite = true)
+            if (!validateImport(staged)) return false
+            prepareStandaloneDatabase(staged)
+            replaceDatabase(live, staged)
             return true
+        } finally {
+            SQLiteDatabase.deleteDatabase(staged)
         }
-        return false
+    }
+
+    private fun validateImport(staged: File): Boolean {
+        val valid = try {
+            // Version zero would make SQLiteOpenHelper create a fresh database.
+            val version = SQLiteDatabase.openDatabase(
+                staged.absolutePath, null, SQLiteDatabase.OPEN_READWRITE
+            ) { }.use { it.version }
+            if (version !in 1..databaseVersion) {
+                throw SQLiteException("Unsupported backup database version: $version")
+            }
+
+            Database(context, databaseVersion, staged.name).use { helper ->
+                val db = helper.writableDatabase
+                val quickCheckPassed = db.rawQuery("PRAGMA quick_check", null).use { cursor ->
+                    cursor.moveToFirst() && cursor.getString(0) == "ok" && !cursor.moveToNext()
+                }
+                quickCheckPassed && ExifNotesIntegrityCheck(db).runCheck()
+            }
+        } catch (_: SQLiteException) {
+            Toast.makeText(context, R.string.CouldNotReadDatabase, Toast.LENGTH_LONG).show()
+            return false
+        }
+        if (!valid) {
+            Toast.makeText(context, R.string.IntegrityCheckFailed, Toast.LENGTH_LONG).show()
+        }
+        return valid
+    }
+
+    @Synchronized
+    private fun replaceDatabase(live: File, staged: File) {
+        // SQLiteOpenHelper uses the same monitor to open the live database.
+        close()
+        prepareStandaloneDatabase(live)
+        if (live.exists()) {
+            val backup = File(live.path + "_backup")
+            val stagedBackup = File.createTempFile("filmnotes-recovery-", ".db", live.parentFile)
+            try {
+                live.copyTo(stagedBackup, overwrite = true)
+                renameDatabase(stagedBackup, backup)
+            } finally {
+                stagedBackup.delete()
+            }
+        }
+        renameDatabase(staged, live)
+    }
+
+    private fun prepareStandaloneDatabase(file: File) {
+        val sidecars = listOf("-journal", "-wal", "-shm").map { File(file.path + it) }
+        if (sidecars.none { it.exists() }) return
+
+        // SQLite can retain journal files after close. Let SQLite finish recovery and
+        // remove them by switching to DELETE mode before taking the main file alone.
+        val deleteMode = try {
+            SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE) { }
+                .use { db ->
+                    db.rawQuery("PRAGMA journal_mode=DELETE", null).use { cursor ->
+                        cursor.moveToFirst() && cursor.getString(0) == "delete"
+                    }
+                }
+        } catch (e: SQLiteException) {
+            throw IOException("Could not finalize journal for ${file.name}", e)
+        }
+        val remaining = sidecars.filter { it.exists() }
+        if (!deleteMode || remaining.isNotEmpty()) {
+            throw IOException("Could not finalize journal for ${file.name}: ${remaining.joinToString { it.name }}")
+        }
+    }
+
+    private fun renameDatabase(source: File, destination: File) {
+        // Android delegates same-directory File.renameTo calls to the atomic rename syscall.
+        if (!source.renameTo(destination)) {
+            throw IOException("Could not replace ${destination.name}")
+        }
     }
 
     /**
