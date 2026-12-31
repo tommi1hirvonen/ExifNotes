@@ -325,14 +325,16 @@ class FrameViewModel @AssistedInject constructor(
         loadPictureBitmap()
     }
 
+    private val _lensInventory = MutableStateFlow(lensRepository.lenses)
     private val _lenses = MutableStateFlow(
         roll.camera?.let(cameraRepository::getLinkedLenses)
-            ?: lensRepository.lenses
+            ?: _lensInventory.value
     )
 
     val frame = _frame.asStateFlow()
     val lens = _lens.asStateFlow()
     val lenses = _lenses.asStateFlow()
+    val lensInventory = _lensInventory.asStateFlow()
     val filters = _filters.asStateFlow()
     val apertureValues = _apertureValues.asStateFlow()
     val isResolvingFormattedAddress = _isResolvingFormattedAddress.asStateFlow()
@@ -450,7 +452,8 @@ class FrameViewModel @AssistedInject constructor(
         roll.camera?.let { camera ->
             cameraLensRepository.addCameraLensLink(camera, lens)
         }
-        _lenses.value = _lenses.value.plus(lens).sorted()
+        _lensInventory.value = lensRepository.lenses
+        _lenses.value = _lenses.value.filterNot { it.id == lens.id }.plus(lens).sorted()
         setLens(lens)
     }
 

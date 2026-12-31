@@ -62,8 +62,8 @@ import com.tommihirvonen.exifnotes.screens.gear.withThreadSize
 @Composable
 fun FiltersScreen(
     filters: List<Filter> = emptyList(),
-    compatibleCamerasProvider: (Filter) -> (List<Camera>) = { _ -> emptyList() },
-    compatibleLensesProvider: (Filter) -> (List<Lens>) = { _ -> emptyList() },
+    compatibleCamerasProvider: (Filter) -> List<String> = { _ -> emptyList() },
+    compatibleLensesProvider: (Filter) -> List<String> = { _ -> emptyList() },
     onEdit: (Filter) -> Unit = {},
     onDelete: (Filter) -> Unit = {},
     onEditCompatibleLenses: (Filter) -> Unit = {},
@@ -116,8 +116,8 @@ private fun FilterCardPreview() {
     val camera = Camera(make = "Contax", model = "T2")
     FilterCard(
         filter = filter,
-        compatibleCameras = listOf(camera),
-        compatibleLenses = listOf(lens),
+        compatibleCameras = listOf(camera.name),
+        compatibleLenses = listOf(lens.name),
         onEdit = {},
         onDelete = {},
         onEditCompatibleLenses = {},
@@ -129,8 +129,8 @@ private fun FilterCardPreview() {
 private fun FilterCard(
     modifier: Modifier = Modifier,
     filter: Filter,
-    compatibleCameras: List<Camera>,
-    compatibleLenses: List<Lens>,
+    compatibleCameras: List<String>,
+    compatibleLenses: List<String>,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onEditCompatibleLenses: () -> Unit,
@@ -164,10 +164,10 @@ private fun FilterCard(
                             text = stringResource(R.string.CamerasNoCap) + ":"
                         )
                     }
-                    for (camera in compatibleCameras) {
+                    for (name in compatibleCameras) {
                         Row {
                             Text(
-                                text = "- ${camera.name}",
+                                text = "- $name",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -180,10 +180,10 @@ private fun FilterCard(
                             text = stringResource(R.string.LensesNoCap) + ":"
                         )
                     }
-                    for (lens in compatibleLenses) {
+                    for (name in compatibleLenses) {
                         Row {
                             Text(
-                                text = "- ${lens.name}",
+                                text = "- $name",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

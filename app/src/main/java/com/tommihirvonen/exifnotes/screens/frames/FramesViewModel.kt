@@ -31,6 +31,7 @@ import com.google.android.gms.maps.model.LatLng
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.Frame
 import com.tommihirvonen.exifnotes.core.entities.FrameSortMode
+import com.tommihirvonen.exifnotes.core.entities.Lens
 import com.tommihirvonen.exifnotes.core.entities.Roll
 import com.tommihirvonen.exifnotes.core.entities.sorted
 import com.tommihirvonen.exifnotes.core.entities.withTimeZone
@@ -47,6 +48,7 @@ import com.tommihirvonen.exifnotes.di.location.LocationService
 import com.tommihirvonen.exifnotes.di.location.TimeZoneService
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesManager
 import com.tommihirvonen.exifnotes.util.LoadState
+import com.tommihirvonen.exifnotes.util.mapNonUniqueToNameWithSerial
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -101,8 +103,12 @@ class FramesViewModel @AssistedInject constructor(
     /** Whether the latest export succeeded, or null if there is no result to show */
     val exportSucceeded get() = _exportSucceeded.asStateFlow()
 
-    val lenses get() = roll.value.camera?.let(cameraRepository::getLinkedLenses)
-        ?: lensRepository.lenses
+    fun getLensChoices(): List<Pair<Lens, String>> {
+        val lensInventory = lensRepository.lenses
+        val lenses = roll.value.camera?.let(cameraRepository::getLinkedLenses) ?: lensInventory
+        return lenses.mapNonUniqueToNameWithSerial(lensInventory)
+    }
+
     val filters get() = filterRepository.filters
 
     private val _roll = MutableStateFlow(Roll())

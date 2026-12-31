@@ -20,6 +20,7 @@ package com.tommihirvonen.exifnotes.screens.gear.cameras
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.Camera
@@ -27,6 +28,7 @@ import com.tommihirvonen.exifnotes.core.entities.Lens
 import com.tommihirvonen.exifnotes.screens.MultiChoiceDialog
 import com.tommihirvonen.exifnotes.screens.gear.GearViewModel
 import com.tommihirvonen.exifnotes.screens.gear.lenses.SelectCompatibleFiltersDialogContent
+import com.tommihirvonen.exifnotes.util.mapNonUniqueToNameWithSerial
 
 @Composable
 fun CameraSelectCompatibleLensesDialog(
@@ -35,11 +37,14 @@ fun CameraSelectCompatibleLensesDialog(
     onDismiss: () -> Unit
 ) {
     val lenses = gearViewModel.lenses.collectAsState()
+    val lensNames = remember(lenses.value) {
+        lenses.value.mapNonUniqueToNameWithSerial().associate { (lens, name) -> lens.id to name }
+    }
     MultiChoiceDialog(
         title = stringResource(R.string.SelectCompatibleLenses),
         initialItems = lenses.value.associateWith { camera.lensIds.contains(it.id) },
-        itemText = { it.name },
-        sortItemsBy = { it.name },
+        itemText = { lensNames[it.id] ?: it.name },
+        sortItemsBy = { lensNames[it.id] ?: it.name },
         onDismiss = onDismiss,
         onConfirm = { selectedLenses ->
             val added = selectedLenses.filterNot { camera.lensIds.contains(it.id) }

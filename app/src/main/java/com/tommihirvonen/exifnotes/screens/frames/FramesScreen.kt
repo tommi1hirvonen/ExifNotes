@@ -94,7 +94,6 @@ import com.tommihirvonen.exifnotes.screens.main.MainViewModel
 import com.tommihirvonen.exifnotes.util.LoadState
 import com.tommihirvonen.exifnotes.util.description
 import com.tommihirvonen.exifnotes.util.epochMilliseconds
-import com.tommihirvonen.exifnotes.util.mapNonUniqueToNameWithSerial
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
@@ -462,10 +461,8 @@ fun FramesScreen(
     }
     if (showLensDialog) {
         val noLensText = stringResource(R.string.NoLens)
-        val items = remember {
-            framesViewModel.lenses
-                .mapNonUniqueToNameWithSerial()
-                .plus(null  to noLensText)
+        val items = remember(roll.value.camera, noLensText) {
+            framesViewModel.getLensChoices().plus(null to noLensText)
         }
         SimpleItemsDialog(
             items = items,
