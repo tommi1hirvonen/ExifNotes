@@ -34,6 +34,7 @@ import com.tommihirvonen.exifnotes.di.EventBus
 import com.tommihirvonen.exifnotes.util.LoadState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -73,6 +74,8 @@ class MainViewModel @Inject constructor(
 
     private val context get() = getApplication<Application>()
     private var rollList = emptyList<Roll>()
+    private var loadRollsJob: Job? = null
+    private var rollsGeneration = 0L
 
     fun toggleRollSelection(roll: Roll) {
         val rolls = selectedRolls.value.toHashSet()
@@ -102,7 +105,7 @@ class MainViewModel @Inject constructor(
             is RollFilterMode.HasLabel -> rollFilterMode.label.name
         }
         mToolbarSubtitle.value = text
-        viewModelScope.launch { loadRolls() }
+        launchLoadRolls()
     }
 
     fun setRollSortMode(rollSortMode: RollSortMode) {
@@ -112,8 +115,8 @@ class MainViewModel @Inject constructor(
     }
 
     fun loadAll() {
+        launchLoadRolls()
         viewModelScope.launch {
-            loadRolls()
             loadRollCounts()
             loadLabels()
         }
@@ -125,6 +128,7 @@ class MainViewModel @Inject constructor(
         } else {
             value
         }
+        invalidateOrReloadRolls()
         val filterMode = mRollFilterMode.value
         val removeRollFromList = when {
             filterMode == RollFilterMode.Active && roll.archived -> true
@@ -149,6 +153,7 @@ class MainViewModel @Inject constructor(
 
     fun deleteRoll(roll: Roll) {
         rollRepository.deleteRoll(roll)
+        invalidateOrReloadRolls()
         rollList = rollList.filterNot { it.id == roll.id }
         mSelectedRolls.value = mSelectedRolls.value.filterNot { it.id == roll.id }.toHashSet()
         mRolls.value = LoadState.Success(rollList)
@@ -177,9 +182,10 @@ class MainViewModel @Inject constructor(
     }
 
     suspend fun refreshFrameCount(rollId: Long) {
-        withContext(Dispatchers.IO) {
-            rollRepository.getRoll(rollId)?.let(::replaceRoll)
+        val roll = withContext(Dispatchers.IO) {
+            rollRepository.getRoll(rollId)
         }
+        roll?.let(::replaceRoll)
     }
 
     private fun replaceRoll(roll: Roll) {
@@ -188,13 +194,27 @@ class MainViewModel @Inject constructor(
         mRolls.value = LoadState.Success(rollList)
     }
 
-    private suspend fun loadRolls() {
-        withContext(Dispatchers.IO) {
+    private fun launchLoadRolls() {
+        loadRollsJob?.cancel()
+        val generation = ++rollsGeneration
+        val filterMode = rollFilterMode.value
+        loadRollsJob = viewModelScope.launch {
             mRolls.value = LoadState.InProgress()
-            val filterMode = rollFilterMode.value
-            val sortMode = rollSortMode.value
-            rollList = rollRepository.getRolls(filterMode).sorted(sortMode)
+            val loadedRolls = withContext(Dispatchers.IO) {
+                rollRepository.getRolls(filterMode)
+            }
+            if (generation != rollsGeneration) return@launch
+            rollList = loadedRolls.sorted(mRollSortMode.value)
             mRolls.value = LoadState.Success(rollList)
+        }
+    }
+
+    private fun invalidateOrReloadRolls() {
+        val wasLoading = loadRollsJob?.isActive == true
+        loadRollsJob?.cancel()
+        rollsGeneration++
+        if (wasLoading && mRolls.value !is LoadState.Success) {
+            launchLoadRolls()
         }
     }
 
