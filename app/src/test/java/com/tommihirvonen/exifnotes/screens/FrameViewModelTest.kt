@@ -10,9 +10,13 @@
 
 package com.tommihirvonen.exifnotes.screens
 
+import android.graphics.Bitmap
 import android.os.Looper
+import android.os.Parcel
+import androidx.lifecycle.SavedStateHandle
 import com.google.android.gms.maps.model.LatLng
 import com.tommihirvonen.exifnotes.core.entities.Frame
+import com.tommihirvonen.exifnotes.core.entities.Lens
 import com.tommihirvonen.exifnotes.core.entities.LightSource
 import com.tommihirvonen.exifnotes.core.entities.Roll
 import com.tommihirvonen.exifnotes.di.geocoder.GeocoderRequestBuilder
@@ -26,6 +30,7 @@ import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
 import com.tommihirvonen.exifnotes.testutil.ViewModelTestScopes
 import com.tommihirvonen.exifnotes.testutil.awaitCondition
 import java.time.LocalDateTime
+import java.io.File
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -43,6 +48,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -50,6 +56,7 @@ class FrameViewModelTest {
     private val application = RuntimeEnvironment.getApplication()
     private val viewModelScopes = ViewModelTestScopes()
     private val httpClients = mutableListOf<HttpClient>()
+    private val pictureFiles = mutableListOf<File>()
     private lateinit var fixture: AppDatabaseFixture
 
     @Before
@@ -63,6 +70,7 @@ class FrameViewModelTest {
         httpClients.forEach { it.close() }
         httpClients.clear()
         viewModelScopes.cancelAll()
+        pictureFiles.forEach { it.delete() }
         fixture.close()
         application.databaseList().forEach(application::deleteDatabase)
     }
@@ -505,6 +513,93 @@ class FrameViewModelTest {
         assertFalse(viewModel.shiftsExistingFrames.value)
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun newFrameKeepsDraftAndAttachesPendingCaptureAfterRestoration() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Draft", date = date))
+        val lens = fixture.lensRepository.addLens(Lens(make = "Nikon", model = "35mm"))
+        val client = mockClient { error("No request expected") }
+        fun editor(handle: SavedStateHandle) = viewModelScopes.track(
+            frameViewModel(
+                roll.id, -1, TimeZoneService(client, ""), client, savedStateHandle = handle
+            )
+        )
+        val handle = SavedStateHandle()
+        val original = editor(handle)
+        original.setNote("Draft note")
+        original.setLens(lens)
+        original.setShutter("1/125")
+        original.setDate(date.plusDays(2))
+        original.setTimeZone("Europe/Helsinki")
+        val filename = original.createNewPictureFile().name
+        writePicture(filename)
+        val draft = original.frame.value
+
+        val restored = editor(restoreSavedState(handle))
+        assertEquals(draft, restored.frame.value)
+        restored.setCount(2)
+        assertEquals(draft.copy(count = 2), restored.frame.value)
+        restored.onPictureCaptureResult(true)
+
+        awaitCondition { restored.pictureBitmap.value != null }
+        assertEquals(filename, restored.frameForSave().pictureFilename)
+        assertTrue(restored.frameForSave().pictureFileExists)
+        assertTrue(fixture.frameRepository.getFrames(roll).isEmpty())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun existingFrameKeepsDraftAndPreviousPictureWhenRestoredCaptureIsCanceled() {
+        val roll = fixture.rollRepository.addRoll(Roll(name = "Draft", date = date))
+        val previousPicture = writePicture("previous.jpg")
+        val savedFrame = fixture.frameRepository.addFrame(
+            Frame(rollId = roll.id, date = date, pictureFilename = previousPicture.name)
+        )
+        val client = mockClient { error("No request expected") }
+        fun editor(handle: SavedStateHandle) = viewModelScopes.track(
+            frameViewModel(
+                roll.id, savedFrame.id, TimeZoneService(client, ""), client, savedStateHandle = handle
+            )
+        )
+        val handle = SavedStateHandle()
+        val original = editor(handle)
+        original.setNote("Unsaved edit")
+        val filename = original.createNewPictureFile().name
+        val canceledPicture = writePicture(filename)
+
+        val restored = editor(restoreSavedState(handle))
+        restored.onPictureCaptureResult(false)
+        restored.onPictureCaptureResult(true)
+
+        awaitCondition { restored.pictureBitmap.value != null }
+        assertEquals("Unsaved edit", restored.frameForSave().note)
+        assertEquals(previousPicture.name, restored.frameForSave().pictureFilename)
+        assertTrue(previousPicture.isFile)
+        assertFalse(canceledPicture.exists())
+        assertEquals(savedFrame.note, fixture.frameRepository.getFrame(savedFrame.id)?.note)
+    }
+
+    private fun writePicture(filename: String): File {
+        val file = File(ComplementaryPicturesDirectoryProvider(application).directory, filename)
+        pictureFiles += file
+        file.parentFile?.mkdirs()
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
+        bitmap.recycle()
+        return file
+    }
+
+    private fun restoreSavedState(handle: SavedStateHandle): SavedStateHandle {
+        val parcel = Parcel.obtain()
+        return try {
+            parcel.writeBundle(handle.savedStateProvider().saveState())
+            parcel.setDataPosition(0)
+            SavedStateHandle.createHandle(parcel.readBundle(Frame::class.java.classLoader), null)
+        } finally {
+            parcel.recycle()
+        }
+    }
+
     private fun frameViewModel(
         rollId: Long,
         frameId: Long,
@@ -513,7 +608,8 @@ class FrameViewModelTest {
         previousFrameId: Long = 0,
         frameCount: Int = 1,
         estimateDate: Boolean = true,
-        useCurrentDateTimeForAppend: Boolean = false
+        useCurrentDateTimeForAppend: Boolean = false,
+        savedStateHandle: SavedStateHandle = SavedStateHandle()
     ) = FrameViewModel(
         rollId = rollId,
         frameId = frameId,
@@ -521,6 +617,7 @@ class FrameViewModelTest {
         frameCount = frameCount,
         estimateDate = estimateDate,
         useCurrentDateTimeForAppend = useCurrentDateTimeForAppend,
+        savedStateHandle = savedStateHandle,
         application = application,
         frameRepository = fixture.frameRepository,
         rollRepository = fixture.rollRepository,

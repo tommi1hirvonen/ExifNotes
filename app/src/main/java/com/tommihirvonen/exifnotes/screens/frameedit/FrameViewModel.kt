@@ -23,10 +23,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
-import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.google.android.gms.maps.model.LatLng
 import com.tommihirvonen.exifnotes.R
@@ -72,6 +71,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
+import kotlin.reflect.KProperty
 
 internal data class FrameDateEstimate(
     val date: LocalDateTime,
@@ -174,6 +174,7 @@ class FrameViewModel @AssistedInject constructor(
     @Assisted("frameCount") frameCount: Int,
     @Assisted("estimateDate") estimateDate: Boolean,
     @Assisted("useCurrentDateTimeForAppend") private val useCurrentDateTimeForAppend: Boolean,
+    private val savedStateHandle: SavedStateHandle,
     private val application: Application,
     private val frameRepository: FrameRepository,
     rollRepository: RollRepository,
@@ -200,6 +201,21 @@ class FrameViewModel @AssistedInject constructor(
         ): FrameViewModel
     }
 
+    private companion object {
+        const val DRAFT = "draft"
+        const val ORIGINAL_FRAME = "originalFrame"
+        const val PENDING_PICTURE = "pendingPicture"
+    }
+
+    private inner class SavedFlag(private val key: String) {
+        operator fun getValue(thisRef: Any?, property: KProperty<*>): Boolean =
+            savedStateHandle[key] ?: false
+
+        operator fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) {
+            savedStateHandle[key] = value
+        }
+    }
+
     val roll: Roll
     private val context: Context get() = application.applicationContext
     private val _frame: MutableStateFlow<Frame>
@@ -207,42 +223,34 @@ class FrameViewModel @AssistedInject constructor(
     private val _filters: MutableStateFlow<List<Filter>>
     private val _apertureValues: MutableStateFlow<List<String>>
     private val _isResolvingFormattedAddress = MutableStateFlow(false)
-    private val _isResolvingTimeZone = MutableStateFlow(false)
-    private val _dateEstimateNeedsReview = MutableStateFlow(false)
+    private val _isResolvingTimeZone = savedStateHandle.getMutableStateFlow("resolvingTimeZone", false)
+    private val _dateEstimateNeedsReview = savedStateHandle.getMutableStateFlow("dateEstimateNeedsReview", false)
     val dateEstimateNeedsReview = _dateEstimateNeedsReview.asStateFlow()
-    private val _shiftsExistingFrames = MutableStateFlow(false)
+    private val _shiftsExistingFrames = savedStateHandle.getMutableStateFlow("shiftsExistingFrames", false)
     val shiftsExistingFrames = _shiftsExistingFrames.asStateFlow()
     private var timeZoneJob: Job? = null
-    private var timeZoneResolved = false
-    private var dateWasManuallyChanged = false
-    private var lensWasManuallyChanged = false
-    private var shutterWasManuallyChanged = false
-    private var apertureWasManuallyChanged = false
-    private var filtersWereManuallyChanged = false
-    private var focalLengthWasManuallyChanged = false
-    private var lightSourceWasManuallyChanged = false
-    private val existingFrame = frameRepository.getFrame(frameId)
+    private var timeZoneResolved by SavedFlag("timeZoneResolved")
+    private var dateWasManuallyChanged by SavedFlag("dateWasManuallyChanged")
+    private var lensWasManuallyChanged by SavedFlag("lensWasManuallyChanged")
+    private var shutterWasManuallyChanged by SavedFlag("shutterWasManuallyChanged")
+    private var apertureWasManuallyChanged by SavedFlag("apertureWasManuallyChanged")
+    private var filtersWereManuallyChanged by SavedFlag("filtersWereManuallyChanged")
+    private var focalLengthWasManuallyChanged by SavedFlag("focalLengthWasManuallyChanged")
+    private var lightSourceWasManuallyChanged by SavedFlag("lightSourceWasManuallyChanged")
+    private val existingFrame: Frame? = savedStateHandle[ORIGINAL_FRAME]
+        ?: frameRepository.getFrame(frameId)?.also { savedStateHandle[ORIGINAL_FRAME] = it }
     private val rollFrames: List<Frame>
     private val _pictureBitmap = MutableStateFlow<Bitmap?>(null)
     private val _pictureRotation = MutableStateFlow(0f)
     private val _snackbarMessage = MutableStateFlow(SnackbarMessage())
-
-    private var placeholderPictureFilename: String? = null
 
     init {
         val existingRoll = rollRepository.getRoll(rollId)
         roll = existingRoll ?: Roll()
         rollFrames = existingRoll?.let(frameRepository::getFrames).orEmpty()
 
-        val frame = if (existingFrame != null) {
-            existingFrame.pictureFilename?.let {
-                val exists = complementaryPicturesManager
-                    .getPictureFile(it)
-                    .exists()
-                existingFrame.copy(pictureFileExists = exists)
-            }
-            existingFrame
-        } else {
+        val restoredFrame = savedStateHandle.get<Frame>(DRAFT)
+        val initialFrame = restoredFrame ?: existingFrame ?: run {
             val noOfExposures = 1
             val location = if (estimateDate) null
                 else locationService.lastLocation?.let { LatLng(it.latitude, it.longitude) }
@@ -283,8 +291,14 @@ class FrameViewModel @AssistedInject constructor(
                 )
             }
         }
-        _frame = MutableStateFlow(frame)
-        val lens = roll.camera?.lens ?: frame.lens
+        val frame = initialFrame.copy(
+            pictureFileExists = initialFrame.pictureFilename?.let {
+                complementaryPicturesManager.getPictureFile(it).isFile
+            } ?: false
+        )
+        savedStateHandle[DRAFT] = frame
+        _frame = savedStateHandle.getMutableStateFlow(DRAFT, frame)
+        val lens = if (lensWasManuallyChanged) frame.lens else roll.camera?.lens ?: frame.lens
         _lens = MutableStateFlow(lens)
         _filters = MutableStateFlow(getFilters(lens))
         _apertureValues = MutableStateFlow(getApertureValues(lens))
@@ -303,7 +317,9 @@ class FrameViewModel @AssistedInject constructor(
                 _isResolvingFormattedAddress.value = false
             }
         }
-        if (location != null && existingFrame == null) {
+        val resumeTimeZoneLookup = if (restoredFrame == null) existingFrame == null
+            else _isResolvingTimeZone.value
+        if (location != null && resumeTimeZoneLookup) {
             resolveTimeZone()
         }
         loadPictureBitmap()
@@ -560,70 +576,62 @@ class FrameViewModel @AssistedInject constructor(
         _pictureBitmap.value = null
     }
 
-    fun createNewPictureFile(): Uri {
+    fun createNewPictureFile(): File {
         val pictureFile = complementaryPicturesManager.createNewPictureFile()
-        placeholderPictureFilename = pictureFile.name
-        //Android Nougat requires that the file is given via FileProvider
-        val photoUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            FileProvider.getUriForFile(
-                context,
-                context.applicationContext.packageName + ".provider", pictureFile
-            )
-        } else {
-            Uri.fromFile(pictureFile)
-        }
-        return photoUri
+        savedStateHandle[PENDING_PICTURE] = pictureFile.name
+        return pictureFile
     }
 
-    fun commitPlaceholderPictureFile() {
-        val filename = placeholderPictureFilename
-        placeholderPictureFilename = null
-        if (filename == null) {
+    fun onPictureCaptureResult(success: Boolean) {
+        val filename = savedStateHandle.remove<String>(PENDING_PICTURE) ?: return
+        val file = complementaryPicturesManager.getPictureFile(filename)
+        if (!success || file.length() == 0L) {
+            file.delete()
             return
         }
         _frame.value = _frame.value.copy(pictureFilename = filename, pictureFileExists = true)
+        _pictureBitmap.value = null
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                try {
+            try {
+                withContext(Dispatchers.IO) {
                     complementaryPicturesManager.compressPictureFile(filename)
-                    loadPictureBitmap()
-                } catch (_: IOException) {
-                    _snackbarMessage.value = SnackbarMessage(
-                        message = context.resources.getString(R.string.ErrorCompressingComplementaryPicture)
-                    )
                 }
+            } catch (_: IOException) {
+                _snackbarMessage.value = SnackbarMessage(
+                    message = context.resources.getString(R.string.ErrorCompressingComplementaryPicture)
+                )
             }
+            if (_frame.value.pictureFilename == filename) loadPictureBitmap()
         }
     }
 
     fun setPictureFromUri(uri: Uri) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val pictureFile = complementaryPicturesManager.createNewPictureFile()
-                try {
-                    // Get the compressed bitmap from the Uri.
-                    val pictureBitmap = complementaryPicturesManager
-                        .getCompressedBitmap(uri) ?: return@withContext
-                    try {
-                        // Save the compressed bitmap to the placeholder file.
-                        complementaryPicturesManager.saveBitmapToFile(pictureBitmap, pictureFile)
-                        // Update the member reference and set the complementary picture.
-                        _frame.value = _frame.value.copy(
-                            pictureFilename = pictureFile.name,
-                            pictureFileExists = true
-                        )
-                        _pictureBitmap.value = pictureBitmap
-                        _pictureRotation.value = getPictureRotation(pictureFile)
-                    } catch (_: IOException) {
-                        _snackbarMessage.value = SnackbarMessage(
-                            message = context.resources.getString(R.string.ErrorSavingSelectedPicture)
-                        )
-                    }
-                } catch (_: FileNotFoundException) {
-                    _snackbarMessage.value = SnackbarMessage(
-                        message = context.resources.getString(R.string.ErrorLocatingSelectedPicture)
-                    )
+            val bitmap = try {
+                withContext(Dispatchers.IO) { complementaryPicturesManager.getCompressedBitmap(uri) }
+            } catch (_: FileNotFoundException) {
+                _snackbarMessage.value = SnackbarMessage(
+                    message = context.resources.getString(R.string.ErrorLocatingSelectedPicture)
+                )
+                return@launch
+            } ?: return@launch
+
+            try {
+                val (filename, rotation) = withContext(Dispatchers.IO) {
+                    val pictureFile = complementaryPicturesManager.createNewPictureFile()
+                    complementaryPicturesManager.saveBitmapToFile(bitmap, pictureFile)
+                    pictureFile.name to getPictureRotation(pictureFile)
                 }
+                _frame.value = _frame.value.copy(
+                    pictureFilename = filename,
+                    pictureFileExists = true
+                )
+                _pictureBitmap.value = bitmap
+                _pictureRotation.value = rotation
+            } catch (_: IOException) {
+                _snackbarMessage.value = SnackbarMessage(
+                    message = context.resources.getString(R.string.ErrorSavingSelectedPicture)
+                )
             }
         }
     }
@@ -694,9 +702,12 @@ class FrameViewModel @AssistedInject constructor(
             return
         }
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                _pictureRotation.value = getPictureRotation(pictureFile)
-                _pictureBitmap.value = BitmapFactory.decodeFile(pictureFile.absolutePath)
+            val (rotation, bitmap) = withContext(Dispatchers.IO) {
+                getPictureRotation(pictureFile) to BitmapFactory.decodeFile(pictureFile.absolutePath)
+            }
+            if (_frame.value.pictureFilename == filename) {
+                _pictureRotation.value = rotation
+                _pictureBitmap.value = bitmap
             }
         }
     }

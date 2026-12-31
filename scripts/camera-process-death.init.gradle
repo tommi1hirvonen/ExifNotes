@@ -1,0 +1,13 @@
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            project.extensions.getByName('androidComponents').finalizeDsl { dsl ->
+                def debug = dsl.buildTypes.getByName('debug')
+                debug.applicationIdSuffix = '.camerarestore'
+                debug.signingConfig = dsl.signingConfigs.getByName('debug')
+                // Places initialization requires a non-empty value even though the test never uses it.
+                debug.resValue('string', 'google_maps_key', 'camera-regression-unused')
+            }
+        }
+    }
+}
