@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Camera
@@ -42,6 +43,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tommihirvonen.exifnotes.R
@@ -78,6 +81,31 @@ import com.tommihirvonen.exifnotes.screens.gear.lenses.LensSelectCompatibleFilte
 import com.tommihirvonen.exifnotes.screens.gear.lenses.LensesScreen
 import com.tommihirvonen.exifnotes.util.LoadState
 import kotlinx.coroutines.launch
+
+private fun Double.formatThreadSize() = toString().removeSuffix(".0")
+
+internal fun String.withThreadSize(threadSize: Double?): String =
+    if (threadSize == null) this else "$this · Ø${threadSize.formatThreadSize()} mm"
+
+@Composable
+internal fun ThreadSizeField(threadSize: Double?, onValueChange: (Double?) -> Unit) {
+    var value by remember { mutableStateOf(threadSize?.formatThreadSize().orEmpty()) }
+    OutlinedTextField(
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+        value = value,
+        onValueChange = { input ->
+            val decimal = input.replace(',', '.')
+            val size = decimal.takeIf { it.all { c -> c.isDigit() || c == '.' } }?.toDoubleOrNull()
+            if (input.isEmpty() || (size != null && size.isFinite() && size > 0)) {
+                value = input
+                onValueChange(size)
+            }
+        },
+        label = { Text(stringResource(R.string.ThreadSize)) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        singleLine = true
+    )
+}
 
 @Composable
 fun GearScreen(

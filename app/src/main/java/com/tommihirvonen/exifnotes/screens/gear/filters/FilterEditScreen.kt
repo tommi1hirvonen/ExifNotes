@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -49,6 +51,7 @@ import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.AttachmentType
 import com.tommihirvonen.exifnotes.core.entities.Filter
 import com.tommihirvonen.exifnotes.screens.DialogContent
+import com.tommihirvonen.exifnotes.screens.gear.ThreadSizeField
 
 @Composable
 fun FilterEditScreen(
@@ -75,6 +78,7 @@ fun FilterEditScreen(
         onMakeChange = filterViewModel::setMake,
         onModelChange = filterViewModel::setModel,
         onTypeChange = filterViewModel::setType,
+        onThreadSizeChange = filterViewModel::setThreadSize,
         onFactorChange = filterViewModel::setFactor,
         onDismiss = onDismiss,
         onSubmit = {
@@ -101,6 +105,7 @@ private fun FilterEditFormPreview() {
         onMakeChange = {},
         onModelChange = {},
         onTypeChange = {},
+        onThreadSizeChange = {},
         onFactorChange = {},
         onDismiss = {},
         onSubmit = {}
@@ -119,13 +124,18 @@ private fun FilterEditForm(
     onMakeChange: (String) -> Unit,
     onModelChange: (String) -> Unit,
     onTypeChange: (AttachmentType) -> Unit,
+    onThreadSizeChange: (Double?) -> Unit,
     onFactorChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onSubmit: () -> Unit
 ) {
     var typeExpanded by remember { mutableStateOf(false) }
     DialogContent {
-        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp)
+        ) {
             val title = if (!isNewFilter) {
                 stringResource(id = if (filter.isAccessory) R.string.EditAccessory else R.string.EditFilter)
             } else {
@@ -184,6 +194,9 @@ private fun FilterEditForm(
                         }
                     }
                 }
+            }
+            if (!filter.isAccessory) {
+                ThreadSizeField(filter.threadSize, onThreadSizeChange)
             }
             if (filter.type.usesFactor) {
                 Row(modifier = Modifier.padding(top = 16.dp)) {

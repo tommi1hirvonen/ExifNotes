@@ -55,6 +55,7 @@ import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.Camera
 import com.tommihirvonen.exifnotes.core.entities.Filter
 import com.tommihirvonen.exifnotes.core.entities.Lens
+import com.tommihirvonen.exifnotes.screens.gear.withThreadSize
 import com.tommihirvonen.exifnotes.util.mapNonUniqueToNameWithSerial
 
 @Preview
@@ -98,7 +99,7 @@ fun LensesScreen(
         ) { (lens, uniqueName) ->
             LensCard(
                 modifier = Modifier.animateItem(),
-                uniqueName = uniqueName,
+                uniqueName = uniqueName.withThreadSize(lens.threadSize),
                 compatibleCameras = compatibleCamerasProvider(lens),
                 compatibleFilters = compatibleFiltersProvider(lens),
                 onEdit = { onEdit(lens) },

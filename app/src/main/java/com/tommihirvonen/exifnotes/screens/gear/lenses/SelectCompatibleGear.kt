@@ -27,6 +27,7 @@ import com.tommihirvonen.exifnotes.core.entities.Filter
 import com.tommihirvonen.exifnotes.core.entities.Lens
 import com.tommihirvonen.exifnotes.screens.MultiChoiceDialog
 import com.tommihirvonen.exifnotes.screens.gear.GearViewModel
+import com.tommihirvonen.exifnotes.screens.gear.withThreadSize
 import com.tommihirvonen.exifnotes.util.LoadState
 
 @Composable
@@ -89,7 +90,8 @@ fun LensSelectCompatibleFiltersDialog(
 ) {
     val filters = gearViewModel.filters.collectAsState()
     SelectCompatibleFiltersDialogContent(
-        filters = filters.value.associateWith { lens.filterIds.contains(it.id) },
+        lens = lens,
+        filters = filters.value,
         onDismiss = onDismiss,
         onConfirm = { selectedFilters ->
             val added = selectedFilters.filterNot { lens.filterIds.contains(it.id) }
@@ -113,16 +115,18 @@ fun LensSelectCompatibleFiltersDialog(
 }
 
 @Composable
-private fun SelectCompatibleFiltersDialogContent(
-    filters: Map<Filter, Boolean>,
+internal fun SelectCompatibleFiltersDialogContent(
+    lens: Lens,
+    filters: List<Filter>,
     onDismiss: () -> Unit,
     onConfirm: (List<Filter>) -> Unit
 ) {
     val title = stringResource(R.string.SelectCompatibleFilters)
     MultiChoiceDialog(
         title = title,
-        initialItems = filters,
-        itemText = { it.name },
+        initialItems = filters.associateWith { lens.filterIds.contains(it.id) },
+        matchingItems = filters.filter { it.matchesThreadSize(lens) },
+        itemText = { it.name.withThreadSize(it.threadSize) },
         sortItemsBy = { it.name },
         onDismiss = onDismiss,
         onConfirm = onConfirm

@@ -76,9 +76,13 @@ class FilterViewModel @AssistedInject constructor (
             AttachmentType.ExtensionTube -> 12.0
             else -> 1.0
         }
-        _filter.value = _filter.value.copy(type = value, factor = factor)
+        _filter.value = _filter.value.copy(type = value, factor = factor, threadSize = null)
         _factor.value = factor.toString()
         _modifierError.value = false
+    }
+
+    fun setThreadSize(value: Double?) {
+        _filter.value = _filter.value.copy(threadSize = value)
     }
 
     fun setFactor(value: String) {

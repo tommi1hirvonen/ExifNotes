@@ -66,7 +66,7 @@ class Database : SQLiteOpenHelper {
         private const val DATABASE_NAME = "filmnotes.db"
         // Version represented by the frozen CREATE_* schema; onCreate replays later migrations.
         private const val BASE_SCHEMA_VERSION = 25
-        private const val DATABASE_VERSION = 27
+        private const val DATABASE_VERSION = 28
     }
 
     override fun onOpen(db: SQLiteDatabase) {
@@ -207,6 +207,10 @@ class Database : SQLiteOpenHelper {
         if (oldVersion < 27 && newVersion >= 27) {
             db.execSQL(ALTER_TABLE_FRAMES_ADD_TIME_ZONE)
             db.execSQL(ALTER_TABLE_FRAMES_ADD_UTC_OFFSET)
+        }
+        if (oldVersion < 28 && newVersion >= 28) {
+            db.execSQL(ALTER_TABLE_LENSES_ADD_THREAD_SIZE)
+            db.execSQL(ALTER_TABLE_FILTERS_ADD_THREAD_SIZE)
         }
     }
 

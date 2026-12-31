@@ -57,6 +57,7 @@ import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.Camera
 import com.tommihirvonen.exifnotes.core.entities.Filter
 import com.tommihirvonen.exifnotes.core.entities.Lens
+import com.tommihirvonen.exifnotes.screens.gear.withThreadSize
 import com.tommihirvonen.exifnotes.util.LoadState
 import com.tommihirvonen.exifnotes.util.mapNonUniqueToNameWithSerial
 
@@ -196,7 +197,7 @@ private fun CameraCard(
                 if (camera.lens != null) {
                     Row {
                         Text(
-                            text = stringResource(R.string.FixedLens),
+                            text = stringResource(R.string.FixedLens).withThreadSize(camera.lens?.threadSize),
                             fontStyle = FontStyle.Italic
                         )
                     }

@@ -108,6 +108,7 @@ class FilterRepository @Inject constructor(private val database: Database) {
             model = cursor.getStringOrNull(KEY_FILTER_MODEL),
             type = AttachmentType.from(cursor.getInt(KEY_FILTER_TYPE)),
             factor = cursor.getString(KEY_FILTER_FACTOR).toDouble(),
+            threadSize = cursor.getStringOrNull(KEY_FILTER_THREAD_SIZE)?.toDoubleOrNull(),
             lensIds = lensIds(id)
         )
     }
@@ -117,5 +118,6 @@ class FilterRepository @Inject constructor(private val database: Database) {
         put(KEY_FILTER_MODEL, filter.model)
         put(KEY_FILTER_TYPE, filter.type.ordinal)
         put(KEY_FILTER_FACTOR, filter.factor)
+        put(KEY_FILTER_THREAD_SIZE, filter.threadSize)
     }
 }

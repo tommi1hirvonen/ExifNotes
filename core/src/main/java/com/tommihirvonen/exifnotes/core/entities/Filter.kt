@@ -51,8 +51,12 @@ data class Filter(
         val type: AttachmentType = AttachmentType.Filter,
         @EncodeDefault
         val factor: Double = 1.0,
+        val threadSize: Double? = null,
         @Transient
         val lensIds: HashSet<Long> = HashSet()
 ) : Gear(), Comparable<Gear> {
     val isAccessory: Boolean get() = type != AttachmentType.Filter
+
+    fun matchesThreadSize(lens: Lens): Boolean =
+        !isAccessory && threadSize != null && threadSize == lens.threadSize
 }

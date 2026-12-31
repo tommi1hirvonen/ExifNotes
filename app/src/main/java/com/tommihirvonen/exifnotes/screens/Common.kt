@@ -146,6 +146,7 @@ fun <TValue, TSort : Comparable<TSort>> MultiChoiceDialog(
     initialItems: Map<TValue, Boolean>,
     itemText: (TValue) -> String,
     sortItemsBy: (TValue) -> (TSort),
+    matchingItems: List<TValue> = emptyList(),
     onDismiss: () -> Unit,
     onConfirm: (List<TValue>) -> Unit
 ) {
@@ -160,6 +161,11 @@ fun <TValue, TSort : Comparable<TSort>> MultiChoiceDialog(
                 if (title != null) {
                     Row(modifier = Modifier.padding(bottom = 16.dp)) {
                         Text(text = title, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+                if (matchingItems.isNotEmpty()) {
+                    TextButton(onClick = { matchingItems.forEach { items[it] = true } }) {
+                        Text(stringResource(R.string.SelectMatchingThreadSizes))
                     }
                 }
                 LazyColumn(

@@ -42,6 +42,7 @@ data class Lens(
     val maxFocalLength: Int = 0,
     @EncodeDefault
     val apertureIncrements: Increment = Increment.Third,
+    val threadSize: Double? = null,
     @Transient
     val filterIds: HashSet<Long> = HashSet(),
     @Transient
