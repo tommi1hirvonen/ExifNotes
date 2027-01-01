@@ -19,6 +19,7 @@
 package com.tommihirvonen.exifnotes.database.demo
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import com.tommihirvonen.exifnotes.core.entities.AttachmentType
 import com.tommihirvonen.exifnotes.core.entities.LightSource
 import com.tommihirvonen.exifnotes.core.entities.RollFilterMode
@@ -37,6 +38,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
  * Verifies the demo dataset builds cleanly through the production schema and repositories,
@@ -211,11 +214,47 @@ class DemoDatabaseGeneratorTest {
                 "Backup file should not be needed after verifying valid import",
                 !File(context.getDatabasePath("filmnotes.db").absolutePath).exists()
             )
+            System.getProperty("exifnotes.demo.orphanFrameOutput")?.let { output ->
+                exportOrphanFrameBackup(exportedFile, File(output), importTarget)
+            }
         } finally {
             importTarget.close()
             if (outputPath.isNullOrBlank()) {
                 exportedFile.delete()
             }
+        }
+    }
+
+    private fun exportOrphanFrameBackup(clean: File, output: File, importTarget: Database) {
+        val staged = File.createTempFile("demo-orphan-frame-", ".db", output.absoluteFile.parentFile)
+        try {
+            clean.copyTo(staged, overwrite = true)
+            SQLiteDatabase.openDatabase(staged.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                db.setForeignKeyConstraintsEnabled(false)
+                db.compileStatement(
+                    """
+                    UPDATE frames SET roll_id = -1
+                    WHERE frame_id = (
+                        SELECT MAX(frames.frame_id)
+                        FROM frames JOIN rolls USING (roll_id)
+                        WHERE rolls.rollname = 'Helsinki Street Walk'
+                    )
+                    """.trimIndent()
+                ).use { statement ->
+                    assertEquals(1, statement.executeUpdateDelete())
+                }
+                db.rawQuery("PRAGMA foreign_key_check", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("frames", cursor.getString(0))
+                    assertEquals("rolls", cursor.getString(2))
+                    assertFalse(cursor.moveToNext())
+                }
+            }
+            val prepared = importTarget.prepareImport(staged.absolutePath) as Database.PreparedImport
+            prepared.use { assertTrue(it.hasForeignKeyViolations) }
+            Files.move(staged.toPath(), output.toPath(), REPLACE_EXISTING)
+        } finally {
+            SQLiteDatabase.deleteDatabase(staged)
         }
     }
 }

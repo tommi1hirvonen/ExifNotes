@@ -41,7 +41,12 @@ enum class DatabaseImportResult {
     SUCCESS,
     INVALID_BACKUP,
     NEWER_VERSION,
-    INTEGRITY_CHECK_FAILED
+    INTEGRITY_CHECK_FAILED,
+    FOREIGN_KEY_VIOLATIONS
+}
+
+sealed interface DatabaseImportPreparation {
+    data class Rejected(val result: DatabaseImportResult) : DatabaseImportPreparation
 }
 
 /**
@@ -73,6 +78,8 @@ class Database private constructor(
         // Version represented by the frozen CREATE_* schema; onCreate replays later migrations.
         private const val BASE_SCHEMA_VERSION = 25
         private const val DATABASE_VERSION = 28
+        private const val IMPORT_FILE_PREFIX = "filmnotes-import-"
+        private val cleanedImportDirectories = mutableSetOf<File>()
     }
 
     override fun onOpen(db: SQLiteDatabase) {
@@ -272,27 +279,85 @@ class Database private constructor(
      */
     @Throws(IOException::class)
     fun importDatabase(importDatabasePath: String): DatabaseImportResult {
+        return when (val preparation = prepareImport(importDatabasePath)) {
+            is DatabaseImportPreparation.Rejected -> preparation.result
+            is PreparedImport -> preparation.use {
+                if (it.hasForeignKeyViolations) {
+                    DatabaseImportResult.FOREIGN_KEY_VIOLATIONS
+                } else {
+                    it.install()
+                    DatabaseImportResult.SUCCESS
+                }
+            }
+        }
+    }
+
+    /**
+     * Validates a private copy. The caller owns a returned [PreparedImport] and must close it.
+     */
+    @Throws(IOException::class)
+    fun prepareImport(importDatabasePath: String): DatabaseImportPreparation {
         val source = File(importDatabasePath)
-        if (!source.exists()) return DatabaseImportResult.INVALID_BACKUP
+        if (!source.exists()) {
+            return DatabaseImportPreparation.Rejected(DatabaseImportResult.INVALID_BACKUP)
+        }
 
         val live = getDatabaseFile()
         val directory = checkNotNull(live.parentFile)
         directory.mkdirs()
-        val staged = File.createTempFile("filmnotes-import-", ".db", directory)
+        synchronized(cleanedImportDirectories) {
+            // On the first import in this process, remove stages left by process death.
+            if (directory !in cleanedImportDirectories) {
+                directory.listFiles { file ->
+                    file.name.startsWith(IMPORT_FILE_PREFIX) && file.extension == "db"
+                }?.forEach { SQLiteDatabase.deleteDatabase(it) }
+                cleanedImportDirectories.add(directory)
+            }
+        }
+        val staged = File.createTempFile(IMPORT_FILE_PREFIX, ".db", directory)
+        var retained = false
         try {
             source.copyTo(staged, overwrite = true)
             val validation = validateImport(staged)
-            if (validation != DatabaseImportResult.SUCCESS) return validation
+            if (validation != DatabaseImportResult.SUCCESS &&
+                validation != DatabaseImportResult.FOREIGN_KEY_VIOLATIONS
+            ) {
+                return DatabaseImportPreparation.Rejected(validation)
+            }
             prepareStandaloneDatabase(staged)
-            replaceDatabase(live, staged)
-            return DatabaseImportResult.SUCCESS
+            return PreparedImport(staged, validation == DatabaseImportResult.FOREIGN_KEY_VIOLATIONS)
+                .also { retained = true }
         } finally {
-            SQLiteDatabase.deleteDatabase(staged)
+            if (!retained) SQLiteDatabase.deleteDatabase(staged)
+        }
+    }
+
+    inner class PreparedImport internal constructor(
+        private val staged: File,
+        val hasForeignKeyViolations: Boolean
+    ) : DatabaseImportPreparation, Closeable {
+        private var closed = false
+
+        @Synchronized
+        @Throws(IOException::class)
+        fun install() {
+            check(!closed) { "Prepared import has already been closed" }
+            use {
+                replaceDatabase(getDatabaseFile(), staged)
+            }
+        }
+
+        @Synchronized
+        override fun close() {
+            if (!closed) {
+                closed = true
+                SQLiteDatabase.deleteDatabase(staged)
+            }
         }
     }
 
     private fun validateImport(staged: File): DatabaseImportResult {
-        val valid = try {
+        return try {
             // Version zero would make SQLiteOpenHelper create a fresh database.
             val version = SQLiteDatabase.openDatabase(
                 staged.absolutePath, null, SQLiteDatabase.OPEN_READWRITE
@@ -305,15 +370,19 @@ class Database private constructor(
                 val quickCheckPassed = db.rawQuery("PRAGMA quick_check", null).use { cursor ->
                     cursor.moveToFirst() && cursor.getString(0) == "ok" && !cursor.moveToNext()
                 }
-                quickCheckPassed && ExifNotesIntegrityCheck(db).runCheck()
+                if (!quickCheckPassed || !ExifNotesIntegrityCheck(db).runCheck()) {
+                    return DatabaseImportResult.INTEGRITY_CHECK_FAILED
+                }
+                db.rawQuery("PRAGMA foreign_key_check", null).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        DatabaseImportResult.FOREIGN_KEY_VIOLATIONS
+                    } else {
+                        DatabaseImportResult.SUCCESS
+                    }
+                }
             }
         } catch (_: SQLiteException) {
-            return DatabaseImportResult.INVALID_BACKUP
-        }
-        return if (valid) {
-            DatabaseImportResult.SUCCESS
-        } else {
-            DatabaseImportResult.INTEGRITY_CHECK_FAILED
+            DatabaseImportResult.INVALID_BACKUP
         }
     }
 

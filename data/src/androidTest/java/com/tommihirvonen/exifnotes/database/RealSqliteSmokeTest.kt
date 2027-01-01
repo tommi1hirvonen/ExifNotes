@@ -197,6 +197,62 @@ class RealSqliteSmokeTest {
     }
 
     @Test
+    fun importDatabase_withOrphanedFrame_discardKeepsLiveAndRecoveryDatabases() {
+        val db = Database(context).also { database = it }
+        insertCamera(db.writableDatabase, "ActiveMake", "ActiveModel")
+        db.close()
+        val recovery = db.getDatabaseFile().copyTo(context.getDatabasePath("filmnotes.db_backup"))
+        val recoveryBytes = recovery.readBytes()
+        val source = db.getDatabaseFile().copyTo(tempFile("current_with_orphan.db"))
+        SQLiteDatabase.openDatabase(source.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use {
+            insertOrphanedFrame(it)
+        }
+        val live = db.writableDatabase
+
+        assertEquals(DatabaseImportResult.FOREIGN_KEY_VIOLATIONS, db.importDatabase(source.path))
+        (db.prepareImport(source.path) as Database.PreparedImport).use {
+            assertTrue(it.hasForeignKeyViolations)
+            assertSame(live, db.readableDatabase)
+        }
+        assertSame(live, db.readableDatabase)
+        assertEquals(listOf("ActiveModel"), getCameraModels(live))
+        assertArrayEquals(recoveryBytes, recovery.readBytes())
+        assertFalse(db.getDatabaseFile().parentFile!!.listFiles().orEmpty().any {
+            it.name.startsWith("filmnotes-import-")
+        })
+    }
+
+    @Test
+    fun importDatabase_withOrphanedFrame_confirmInstallsMigratedCopy() {
+        val source = version25Backup("v25_with_orphan.db")
+        SQLiteDatabase.openDatabase(source.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use {
+            insertOrphanedFrame(it)
+        }
+        val db = Database(context).also { database = it }
+        val live = db.writableDatabase
+        insertCamera(live, "ActiveMake", "ActiveModel")
+
+        (db.prepareImport(source.path) as Database.PreparedImport).use {
+            assertTrue(it.hasForeignKeyViolations)
+            assertSame(live, db.readableDatabase)
+            assertTrue(source.delete())
+            it.install()
+        }
+
+        val imported = db.readableDatabase
+        assertEquals(28, imported.version)
+        assertEquals(listOf("ImportedModel"), getCameraModels(imported))
+        imported.rawQuery("PRAGMA foreign_key_check", null).use {
+            assertTrue(it.moveToFirst())
+            assertEquals(TABLE_FRAMES, it.getString(0))
+        }
+        val recovery = context.getDatabasePath("filmnotes.db_backup")
+        SQLiteDatabase.openDatabase(recovery.path, null, SQLiteDatabase.OPEN_READONLY).use {
+            assertEquals(listOf("ActiveModel"), getCameraModels(it))
+        }
+    }
+
+    @Test
     fun importDatabase_withMigrationFailure_preservesOpenDatabaseAndDataOnDisk() {
         val importFile = version25Backup("import_v25_broken.db") {
             // Version 26 can run, but version 27 attempts to add this column again.
@@ -337,6 +393,15 @@ class RealSqliteSmokeTest {
         val backup = source.copyTo(tempFile(name), overwrite = true)
         assertTrue(context.deleteDatabase(source.name))
         return backup
+    }
+
+    private fun insertOrphanedFrame(db: SQLiteDatabase) {
+        db.setForeignKeyConstraintsEnabled(false)
+        db.insertOrThrow(TABLE_FRAMES, null, ContentValues().apply {
+            put(KEY_ROLL_ID, 9999L)
+            put(KEY_COUNT, 1)
+            put(KEY_DATE, "2026-12-24 12:00:00")
+        })
     }
 
     private fun insertCamera(db: SQLiteDatabase, make: String, model: String) {

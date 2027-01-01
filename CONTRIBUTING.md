@@ -128,6 +128,20 @@ pwsh -NoProfile -File ./scripts/load-demo-db.ps1
 
 Use `-PushOnly` for release builds or to test the in-app **Settings → Import database** and **Settings → Import complementary pictures** flows from Downloads.
 
+#### Manually test importing a backup with an orphaned frame
+
+Generate both backups and copy them to Downloads on a connected emulator or test device.
+
+```powershell
+pwsh -NoProfile -File ./scripts/load-demo-db.ps1 -IncludeOrphanFrame -PushOnly
+```
+
+Use `-GenerateOnly` in place of `-PushOnly` to leave both files in `data/build/demo/` for manual copying. In the app, use **Settings → Import database**.
+
+1. Import `exifnotes-demo.db`. It should import without a broken-links warning, and *Helsinki Street Walk* should have 37 frames.
+2. Import `exifnotes-demo-orphan-frame.db`. At **Backup contains broken links**, choose **Keep current database**. The roll should still have 37 frames.
+3. Import the orphaned variant again and choose **Import anyway**. Open the roll and verify that it has 36 frames. The orphaned frame stays in the database, but the app cannot display it under a roll.
+
 ### Project structure
 
 - `:app` — Android application, Compose screens, platform integrations, background work and exports.

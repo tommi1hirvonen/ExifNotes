@@ -30,6 +30,12 @@ pwsh -NoProfile -File ./scripts/load-demo-db.ps1 -SkipBuild
 # Push .db and pictures .zip to Downloads for in-app import (release builds / testing Settings import)
 pwsh -NoProfile -File ./scripts/load-demo-db.ps1 -PushOnly
 
+# Generate both backups and push them to Downloads for the orphaned-frame import test
+pwsh -NoProfile -File ./scripts/load-demo-db.ps1 -IncludeOrphanFrame -PushOnly
+
+# Generate both backups locally without a connected device
+pwsh -NoProfile -File ./scripts/load-demo-db.ps1 -IncludeOrphanFrame -GenerateOnly
+
 # Target a specific device serial from 'adb devices'
 pwsh -NoProfile -File ./scripts/load-demo-db.ps1 -Serial emulator-5554
 ```
@@ -38,6 +44,9 @@ pwsh -NoProfile -File ./scripts/load-demo-db.ps1 -Serial emulator-5554
 
 - **Default mode (debuggable builds):** Force-stops `com.tommihirvonen.exifnotes`, replaces `databases/filmnotes.db` via `run-as` (clearing stale `-wal`/`-shm`/`-journal` sidecars), pushes `demo/pictures/*.jpg` to `/sdcard/Android/data/com.tommihirvonen.exifnotes/files/Pictures/`, and launches `.MainActivity`.
 - **Push-only mode (`-PushOnly`):** Pushes `exifnotes-demo.db` and `exifnotes-demo-pictures.zip` (when pictures are present) to `/sdcard/Download/`. Import them from inside the app under **Settings → Import database** and **Settings → Import complementary pictures**.
+- **Generate-only mode (`-GenerateOnly`)** leaves the generated databases in `data/build/demo/`.
+
+`-IncludeOrphanFrame` generates `exifnotes-demo-orphan-frame.db` alongside the clean demo in the same Gradle run. With `-PushOnly`, both databases go to Downloads for the [manual import test](../CONTRIBUTING.md#manually-test-importing-a-backup-with-an-orphaned-frame). The default direct-load mode installs the clean demo.
 
 ### `adb` lookup order
 

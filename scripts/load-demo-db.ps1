@@ -2,26 +2,40 @@
 param(
     [switch]$SkipBuild,
     [switch]$PushOnly,
-    [string]$Serial
+    [string]$Serial,
+    [switch]$IncludeOrphanFrame,
+    [switch]$GenerateOnly
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($GenerateOnly -and $PushOnly) {
+    throw "Choose either -GenerateOnly or -PushOnly."
+}
 
 $packageName = "com.tommihirvonen.exifnotes"
 $mainActivity = "$packageName/.MainActivity"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $dbPath = Join-Path $repoRoot "data/build/demo/exifnotes-demo.db"
+$databasePaths = @($dbPath)
+if ($IncludeOrphanFrame) {
+    $databasePaths += Join-Path $repoRoot "data/build/demo/exifnotes-demo-orphan-frame.db"
+}
 $picturesDir = Join-Path $repoRoot "demo/pictures"
 $picturesZipPath = Join-Path $repoRoot "data/build/demo/exifnotes-demo-pictures.zip"
 
 if (-not $SkipBuild) {
     Write-Host "Generating demo database..."
+    $gradleArgs = @(":data:generateDemoDatabase")
+    if ($IncludeOrphanFrame) {
+        $gradleArgs += "-Pexifnotes.demo.includeOrphanFrame=true"
+    }
     Push-Location $repoRoot
     try {
         if ($IsWindows) {
-            & ./gradlew.bat :data:generateDemoDatabase
+            & ./gradlew.bat @gradleArgs
         } else {
-            & bash ./gradlew :data:generateDemoDatabase
+            & bash ./gradlew @gradleArgs
         }
         if ($LASTEXITCODE -ne 0) {
             throw "Gradle task :data:generateDemoDatabase failed with exit code $LASTEXITCODE"
@@ -31,8 +45,14 @@ if (-not $SkipBuild) {
     }
 }
 
-if (-not (Test-Path -LiteralPath $dbPath -PathType Leaf)) {
-    throw "Demo database not found at '$dbPath'. Run without -SkipBuild to generate it."
+foreach ($databasePath in $databasePaths) {
+    if (-not (Test-Path -LiteralPath $databasePath -PathType Leaf)) {
+        throw "Demo database not found at '$databasePath'. Run without -SkipBuild to generate it."
+    }
+}
+
+if ($GenerateOnly) {
+    exit 0
 }
 
 function Resolve-AdbPath {
@@ -95,10 +115,12 @@ if (-not $connected) {
 }
 
 if ($PushOnly) {
-    $targetPath = "/sdcard/Download/exifnotes-demo.db"
-    Write-Host "Pushing demo database to $targetPath..."
-    & $adbPath @adbArgs push $dbPath $targetPath
-    if ($LASTEXITCODE -ne 0) { throw "adb push failed." }
+    foreach ($databasePath in $databasePaths) {
+        $targetPath = "/sdcard/Download/$(Split-Path -Leaf $databasePath)"
+        Write-Host "Pushing demo database to $targetPath..."
+        & $adbPath @adbArgs push $databasePath $targetPath
+        if ($LASTEXITCODE -ne 0) { throw "adb push of '$databasePath' failed." }
+    }
 
     if (Test-Path -LiteralPath $picturesDir -PathType Container) {
         $jpgs = Get-ChildItem -LiteralPath $picturesDir -Filter *.jpg -File

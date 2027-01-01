@@ -140,6 +140,12 @@
     <string name="Database">Database</string>
     <string name="DatabaseCopiedSuccessfully">Database copied successfully</string>
     <string name="DatabaseImported">Database imported successfully</string>
+    <string name="DatabaseImportWorking">Importing database</string>
+    <string name="DatabaseImportFailed">Unable to import the database.</string>
+    <string name="DatabaseImportForeignKeyWarningTitle">Backup contains broken links</string>
+    <string name="DatabaseImportForeignKeyWarning">Some records in this backup refer to missing data. If you import it, some rolls, frames, or other details may be missing or incomplete.</string>
+    <string name="DatabaseImportKeepCurrent">Keep current database</string>
+    <string name="DatabaseImportAnyway">Import anyway</string>
     <string name="DatabaseImportIntegrityCheckFailed">The backup failed the database integrity check. Your current database was kept.</string>
     <string name="DatabaseImportInvalidBackup">Could not read the backup database. Your current database was kept.</string>
     <string name="DatabaseImportNewerVersion">Update Exif Notes to import this backup.</string>

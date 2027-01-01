@@ -57,17 +57,28 @@ dependencies {
 }
 
 val demoDatabaseOutput = layout.buildDirectory.file("demo/exifnotes-demo.db")
+val orphanFrameDemoDatabaseOutput = layout.buildDirectory.file("demo/exifnotes-demo-orphan-frame.db")
+val includeOrphanFrame = providers.gradleProperty("exifnotes.demo.includeOrphanFrame")
+    .map(String::toBoolean)
+    .orElse(false)
 
 tasks.register("generateDemoDatabase") {
     group = "verification"
     description = "Generates the demo SQLite database at data/build/demo/exifnotes-demo.db via Robolectric."
     dependsOn("testDebugUnitTest")
     doLast {
-        val outFile = demoDatabaseOutput.get().asFile
-        check(outFile.exists() && outFile.length() > 0L) {
-            "Expected generated demo database at ${outFile.absolutePath}"
+        val generatedFiles = if (includeOrphanFrame.get()) {
+            listOf(demoDatabaseOutput, orphanFrameDemoDatabaseOutput)
+        } else {
+            listOf(demoDatabaseOutput)
         }
-        println("Generated demo database: ${outFile.absolutePath} (${outFile.length()} bytes)")
+        for (generatedFile in generatedFiles) {
+            val outFile = generatedFile.get().asFile
+            check(outFile.exists() && outFile.length() > 0L) {
+                "Expected generated demo database at ${outFile.absolutePath}"
+            }
+            println("Generated demo database: ${outFile.absolutePath} (${outFile.length()} bytes)")
+        }
     }
 }
 
@@ -78,6 +89,12 @@ gradle.taskGraph.whenReady {
                 includeTestsMatching("com.tommihirvonen.exifnotes.database.demo.DemoDatabaseGeneratorTest")
             }
             systemProperty("exifnotes.demo.output", demoDatabaseOutput.get().asFile.absolutePath)
+            if (includeOrphanFrame.get()) {
+                systemProperty(
+                    "exifnotes.demo.orphanFrameOutput",
+                    orphanFrameDemoDatabaseOutput.get().asFile.absolutePath
+                )
+            }
             outputs.upToDateWhen { false }
         }
     }

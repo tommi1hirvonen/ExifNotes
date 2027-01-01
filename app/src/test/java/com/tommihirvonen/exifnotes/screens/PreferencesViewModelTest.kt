@@ -12,6 +12,8 @@ package com.tommihirvonen.exifnotes.screens
 
 import androidx.preference.PreferenceManager
 import com.google.maps.android.compose.MapType
+import com.tommihirvonen.exifnotes.R
+import com.tommihirvonen.exifnotes.screens.settings.DatabaseImportState
 import com.tommihirvonen.exifnotes.screens.framesmap.FramesMapViewModel
 import com.tommihirvonen.exifnotes.screens.location.LocationPickViewModel
 import com.tommihirvonen.exifnotes.screens.settings.SettingsViewModel
@@ -35,6 +37,7 @@ import org.junit.Before
 import org.junit.Test
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -186,11 +189,10 @@ class PreferencesViewModelTest {
     fun databaseImportRejectsNonDatabaseDocumentBeforeCopying() {
         val documents = RecordingDocuments().apply { name = "notes.txt" }
         val viewModel = settingsViewModel(RecordingScheduler(), documents)
-        var error: String? = null
 
-        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), {}, { error = it })
+        val outcome = importDatabase(viewModel) as DatabaseImportState.Finished
 
-        assertEquals("Not a valid .db file!", error)
+        assertEquals("Not a valid .db file!", outcome.message)
         assertFalse(documents.cacheCopyRequested)
     }
 
@@ -210,13 +212,11 @@ class PreferencesViewModelTest {
 
         val documents = RecordingDocuments().apply { cachedFile = sourceCopy }
         val viewModel = settingsViewModel(RecordingScheduler(), documents)
-        var successMessage: String? = null
-        var error: String? = null
 
-        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), { successMessage = it }, { error = it })
+        val outcome = importDatabase(viewModel) as DatabaseImportState.Finished
 
-        assertEquals(application.getString(com.tommihirvonen.exifnotes.R.string.DatabaseImported), successMessage)
-        assertEquals(null, error)
+        assertEquals(application.getString(R.string.DatabaseImported), outcome.message)
+        assertTrue(outcome.imported)
         assertFalse("Temporary cache file must be deleted", sourceCopy.exists())
         assertEquals(listOf("Imported Roll"), fixture.rollRepository.getRolls(RollFilterMode.All).map { it.name })
     }
@@ -229,13 +229,11 @@ class PreferencesViewModelTest {
         }
         val documents = RecordingDocuments().apply { cachedFile = corruptCopy }
         val viewModel = settingsViewModel(RecordingScheduler(), documents)
-        var successMessage: String? = null
-        var error: String? = null
 
-        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), { successMessage = it }, { error = it })
+        val outcome = importDatabase(viewModel) as DatabaseImportState.Finished
 
-        assertEquals(null, successMessage)
-        assertEquals(application.getString(com.tommihirvonen.exifnotes.R.string.DatabaseImportInvalidBackup), error)
+        assertFalse(outcome.imported)
+        assertEquals(application.getString(R.string.DatabaseImportInvalidBackup), outcome.message)
         assertFalse("Temporary cache file must be deleted even on failure", corruptCopy.exists())
         assertEquals(listOf("Preserved Roll"), fixture.rollRepository.getRolls(RollFilterMode.All).map { it.name })
     }
@@ -247,11 +245,10 @@ class PreferencesViewModelTest {
         SQLiteDatabase.openOrCreateDatabase(newerBackup, null).use { it.version = currentVersion + 1 }
         val documents = RecordingDocuments().apply { cachedFile = newerBackup }
         val viewModel = settingsViewModel(RecordingScheduler(), documents)
-        var error: String? = null
 
-        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), { throw AssertionError(it) }, { error = it })
+        val outcome = importDatabase(viewModel) as DatabaseImportState.Finished
 
-        assertEquals(application.getString(com.tommihirvonen.exifnotes.R.string.DatabaseImportNewerVersion), error)
+        assertEquals(application.getString(R.string.DatabaseImportNewerVersion), outcome.message)
         assertFalse(newerBackup.exists())
     }
 
@@ -259,11 +256,10 @@ class PreferencesViewModelTest {
     fun databaseImportReportsUnreadableDocument() {
         val documents = RecordingDocuments().apply { name = null }
         val viewModel = settingsViewModel(RecordingScheduler(), documents)
-        var error: String? = null
 
-        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), {}, { error = it })
+        val outcome = importDatabase(viewModel) as DatabaseImportState.Finished
 
-        assertEquals("Could not read source document name", error)
+        assertEquals("Could not read source document name", outcome.message)
         assertFalse(documents.cacheCopyRequested)
     }
 
@@ -273,12 +269,54 @@ class PreferencesViewModelTest {
             cacheCopyError = IOException("Failed to read from content provider")
         }
         val viewModel = settingsViewModel(RecordingScheduler(), documents)
-        var error: String? = null
 
-        viewModel.importDatabase(android.net.Uri.parse("content://test/import"), {}, { error = it })
+        val outcome = importDatabase(viewModel) as DatabaseImportState.Finished
 
-        assertEquals("Failed to read from content provider", error)
+        assertEquals("Failed to read from content provider", outcome.message)
         assertTrue(documents.cacheCopyRequested)
+    }
+
+    @Test
+    fun databaseImportWithMissingCamera_canBeDiscardedOrConfirmed() = runBlocking {
+        fixture.rollRepository.addRoll(Roll(name = "Active Roll", date = LocalDateTime.now()))
+        val documents = RecordingDocuments()
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        val source = Uri.parse("content://test/import")
+
+        fun stageSource(): File {
+            val cached = File.createTempFile("app-import-orphan", ".db", application.cacheDir)
+            fixture.database.getDatabaseFile().copyTo(cached, overwrite = true)
+            SQLiteDatabase.openDatabase(cached.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use {
+                it.setForeignKeyConstraintsEnabled(false)
+                it.execSQL("UPDATE rolls SET rollname = 'Imported Roll', camera_id = 9999")
+            }
+            documents.cachedFile = cached
+            return cached
+        }
+
+        val discarded = stageSource()
+        viewModel.importDatabaseFrom(source)
+        assertEquals(DatabaseImportState.NeedsConfirmation, viewModel.databaseImportState.value)
+        assertFalse(discarded.exists())
+        assertEquals(listOf("Active Roll"), fixture.rollRepository.getRolls(RollFilterMode.All).map { it.name })
+        viewModel.discardDatabaseImport()
+        viewModel.installPendingImport()
+        assertEquals(DatabaseImportState.Idle, viewModel.databaseImportState.value)
+        assertEquals(listOf("Active Roll"), fixture.rollRepository.getRolls(RollFilterMode.All).map { it.name })
+
+        val accepted = stageSource()
+        viewModel.importDatabaseFrom(source)
+        assertEquals(DatabaseImportState.NeedsConfirmation, viewModel.databaseImportState.value)
+        assertFalse(accepted.exists())
+        viewModel.installPendingImport()
+        assertEquals(
+            DatabaseImportState.Finished(application.getString(R.string.DatabaseImported), imported = true),
+            viewModel.databaseImportState.value
+        )
+        val roll = fixture.rollRepository.getRolls(RollFilterMode.All).single()
+        assertEquals("Imported Roll", roll.name)
+        assertEquals("Imported Roll", fixture.rollRepository.getRoll(roll.id)?.name)
+        assertTrue(fixture.frameRepository.getFrames(roll).isEmpty())
     }
 
     @Test
@@ -308,6 +346,11 @@ class PreferencesViewModelTest {
         assertTrue(failed)
         assertTrue(documents.outputClosed)
         assertNoExportSnapshots()
+    }
+
+    private fun importDatabase(viewModel: SettingsViewModel): DatabaseImportState = runBlocking {
+        viewModel.importDatabaseFrom(Uri.parse("content://test/import"))
+        viewModel.databaseImportState.value
     }
 
     private fun assertNoExportSnapshots() {

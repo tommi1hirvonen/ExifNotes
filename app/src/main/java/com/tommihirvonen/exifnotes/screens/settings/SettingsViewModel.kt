@@ -26,11 +26,13 @@ import android.net.Uri
 import androidx.core.content.edit
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.preference.PreferenceManager
 import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.data.Database
+import com.tommihirvonen.exifnotes.data.DatabaseImportPreparation
 import com.tommihirvonen.exifnotes.data.DatabaseImportResult
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesExportWorker
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesImportWorker
@@ -40,10 +42,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
+
+internal sealed interface DatabaseImportState {
+    data object Idle : DatabaseImportState
+    data object Working : DatabaseImportState
+    data object NeedsConfirmation : DatabaseImportState
+    data class Finished(val message: String, val imported: Boolean = false) : DatabaseImportState
+}
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -217,54 +228,117 @@ class SettingsViewModel @Inject constructor(
         onSuccess()
     }
 
-    fun importDatabase(
-        sourceUri: Uri,
-        onSuccess: (String) -> Unit,
-        onError: (String) -> Unit
-    ) {
-        try{
-            // Copy the content from the Uri to a cached File so it can be read as a File.
+    private val _databaseImportState = MutableStateFlow<DatabaseImportState>(DatabaseImportState.Idle)
+    internal val databaseImportState = _databaseImportState.asStateFlow()
+    private var pendingImport: Database.PreparedImport? = null
 
-            // Check the extension of the given file.
-            val name = documentGateway.displayName(sourceUri)
-                ?: throw IOException("Could not read source document name")
-            if (File(name).extension.lowercase() != "db") {
-                onError("Not a valid .db file!")
-                return
-            }
+    fun importDatabase(sourceUri: Uri) {
+        viewModelScope.launch { importDatabaseFrom(sourceUri) }
+    }
 
-            val outputFile = documentGateway.cacheCopy(sourceUri)
-            try {
-                val filePath = outputFile.absolutePath
-                val extension = outputFile.extension
-
-                //If the length of filePath is 0, then the user canceled the import.
-                if (filePath.isNotEmpty() && extension == "db") {
-                    val result = try {
-                        database.importDatabase(filePath)
-                    } catch (_: IOException) {
-                        val message = context.resources.getString(R.string.ErrorImportingDatabaseFrom) +
-                                filePath
-                        onError(message)
-                        return
+    internal suspend fun importDatabaseFrom(sourceUri: Uri) {
+        if (_databaseImportState.value != DatabaseImportState.Idle) return
+        _databaseImportState.value = DatabaseImportState.Working
+        var staged: Database.PreparedImport? = null
+        try {
+            val preparation = withContext(Dispatchers.IO) {
+                val name = documentGateway.displayName(sourceUri)
+                    ?: throw IOException("Could not read source document name")
+                if (!File(name).extension.equals("db", ignoreCase = true)) {
+                    throw IOException("Not a valid .db file!")
+                }
+                val cached = documentGateway.cacheCopy(sourceUri)
+                try {
+                    database.prepareImport(cached.absolutePath).also {
+                        staged = it as? Database.PreparedImport
                     }
-                    when (result) {
-                        DatabaseImportResult.SUCCESS ->
-                            onSuccess(context.getString(R.string.DatabaseImported))
-                        DatabaseImportResult.INVALID_BACKUP ->
-                            onError(context.getString(R.string.DatabaseImportInvalidBackup))
-                        DatabaseImportResult.NEWER_VERSION ->
-                            onError(context.getString(R.string.DatabaseImportNewerVersion))
-                        DatabaseImportResult.INTEGRITY_CHECK_FAILED ->
-                            onError(context.getString(R.string.DatabaseImportIntegrityCheckFailed))
+                } finally {
+                    cached.delete()
+                }
+            }
+            when (preparation) {
+                is DatabaseImportPreparation.Rejected -> {
+                    val message = when (preparation.result) {
+                        DatabaseImportResult.NEWER_VERSION -> R.string.DatabaseImportNewerVersion
+                        DatabaseImportResult.INTEGRITY_CHECK_FAILED -> R.string.DatabaseImportIntegrityCheckFailed
+                        else -> R.string.DatabaseImportInvalidBackup
+                    }
+                    _databaseImportState.value = DatabaseImportState.Finished(context.getString(message))
+                }
+                is Database.PreparedImport -> {
+                    if (preparation.hasForeignKeyViolations) {
+                        pendingImport = preparation
+                        staged = null
+                        _databaseImportState.value = DatabaseImportState.NeedsConfirmation
+                    } else {
+                        installImport(preparation)
                     }
                 }
-            } finally {
-                outputFile.delete()
             }
         } catch (e: IOException) {
-            e.printStackTrace()
-            onError(e.message ?: "Unable to import database")
+            reportImportFailure(e.message)
+        } catch (_: SecurityException) {
+            reportImportFailure()
+        } finally {
+            staged?.close()
+            if (_databaseImportState.value == DatabaseImportState.Working) {
+                _databaseImportState.value = DatabaseImportState.Idle
+            }
         }
+    }
+
+    fun confirmDatabaseImport() {
+        viewModelScope.launch { installPendingImport() }
+    }
+
+    internal suspend fun installPendingImport() {
+        val staged = pendingImport ?: return
+        pendingImport = null
+        _databaseImportState.value = DatabaseImportState.Working
+        try {
+            staged.use { installImport(it) }
+        } finally {
+            if (_databaseImportState.value == DatabaseImportState.Working) {
+                _databaseImportState.value = DatabaseImportState.Idle
+            }
+        }
+    }
+
+    private suspend fun installImport(staged: Database.PreparedImport) {
+        try {
+            withContext(Dispatchers.IO) { staged.install() }
+            _databaseImportState.value = DatabaseImportState.Finished(
+                context.getString(R.string.DatabaseImported), imported = true
+            )
+        } catch (_: IOException) {
+            reportImportFailure()
+        } catch (_: SecurityException) {
+            reportImportFailure()
+        }
+    }
+
+    private fun reportImportFailure(message: String? = null) {
+        _databaseImportState.value = DatabaseImportState.Finished(
+            message ?: context.getString(R.string.DatabaseImportFailed)
+        )
+    }
+
+    fun discardDatabaseImport() {
+        pendingImport?.close()
+        pendingImport = null
+        if (_databaseImportState.value == DatabaseImportState.NeedsConfirmation) {
+            _databaseImportState.value = DatabaseImportState.Idle
+        }
+    }
+
+    fun acknowledgeDatabaseImport() {
+        if (_databaseImportState.value is DatabaseImportState.Finished) {
+            _databaseImportState.value = DatabaseImportState.Idle
+        }
+    }
+
+    override fun onCleared() {
+        discardDatabaseImport()
+        super.onCleared()
     }
 }

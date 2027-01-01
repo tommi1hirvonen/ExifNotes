@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.LocationSearching
 import androidx.compose.material.icons.outlined.Policy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +65,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +82,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.screens.AboutAndTermsOfUseText
 import com.tommihirvonen.exifnotes.screens.StyledText
@@ -109,6 +112,7 @@ fun SettingsScreen(
     val pathToPictures = settingsViewModel.pathToPictures.collectAsState()
     val fileEnding = settingsViewModel.fileEnding.collectAsState()
     val ignoreWarnings = settingsViewModel.ignoreWarnings.collectAsState()
+    val databaseImportState by settingsViewModel.databaseImportState.collectAsState()
     val theme = themeViewModel.theme.collectAsState()
     val scope = rememberCoroutineScope()
 
@@ -140,15 +144,13 @@ fun SettingsScreen(
                 )
             }
         },
-        onDatabaseImportRequested = { uri, callback ->
-            settingsViewModel.importDatabase(
-                sourceUri = uri,
-                onSuccess = { message ->
-                    callback.onSuccess(message)
-                    mainViewModel.loadAll()
-                },
-                onError = callback::onError
-            )
+        databaseImportState = databaseImportState,
+        onDatabaseImportRequested = settingsViewModel::importDatabase,
+        onDatabaseImportConfirmed = settingsViewModel::confirmDatabaseImport,
+        onDatabaseImportDiscarded = settingsViewModel::discardDatabaseImport,
+        onDatabaseImportFinished = { imported ->
+            if (imported) mainViewModel.loadAll()
+            settingsViewModel.acknowledgeDatabaseImport()
         },
         onNavigateUp = onNavigateUp,
         onNavigateToLicense = onNavigateToLicense,
@@ -179,7 +181,11 @@ private fun SettingsListPreview() {
         onPicturesExportRequested = {},
         onPicturesImportRequested = {},
         onDatabaseExportRequested = { _, _ -> },
-        onDatabaseImportRequested = { _, _ -> },
+        databaseImportState = DatabaseImportState.Idle,
+        onDatabaseImportRequested = {},
+        onDatabaseImportConfirmed = {},
+        onDatabaseImportDiscarded = {},
+        onDatabaseImportFinished = {},
         onNavigateUp = {},
         onNavigateToLicense = {},
         onNavigateToThirdPartyLicenses = {})
@@ -207,7 +213,11 @@ private fun SettingsList(
     onPicturesExportRequested: (Uri) -> Unit,
     onPicturesImportRequested: (Uri) -> Unit,
     onDatabaseExportRequested: (Uri, DatabaseExportCallback) -> Unit,
-    onDatabaseImportRequested: (Uri, DatabaseImportCallback) -> Unit,
+    databaseImportState: DatabaseImportState,
+    onDatabaseImportRequested: (Uri) -> Unit,
+    onDatabaseImportConfirmed: () -> Unit,
+    onDatabaseImportDiscarded: () -> Unit,
+    onDatabaseImportFinished: (Boolean) -> Unit,
     onNavigateUp: () -> Unit,
     onNavigateToLicense: () -> Unit,
     onNavigateToThirdPartyLicenses: () -> Unit
@@ -537,17 +547,38 @@ private fun SettingsList(
     }
 
     val pickDatabaseImportFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { resultUri ->
-        if (resultUri == null) {
-            return@rememberLauncherForActivityResult
+        if (resultUri != null) {
+            onDatabaseImportRequested(resultUri)
         }
-        onDatabaseImportRequested(resultUri, object : DatabaseImportCallback {
-            override fun onSuccess(message: String) {
-                scope.launch { snackbarHostState.showSnackbar(message) }
+    }
+    when (databaseImportState) {
+        DatabaseImportState.Idle -> Unit
+        DatabaseImportState.Working -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.DatabaseImportWorking)) },
+            text = { CircularProgressIndicator() },
+            confirmButton = {},
+            properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
+        )
+        DatabaseImportState.NeedsConfirmation -> AlertDialog(
+            onDismissRequest = onDatabaseImportDiscarded,
+            title = { Text(stringResource(R.string.DatabaseImportForeignKeyWarningTitle)) },
+            text = { Text(stringResource(R.string.DatabaseImportForeignKeyWarning)) },
+            dismissButton = {
+                TextButton(onClick = onDatabaseImportDiscarded) {
+                    Text(stringResource(R.string.DatabaseImportKeepCurrent))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDatabaseImportConfirmed) {
+                    Text(stringResource(R.string.DatabaseImportAnyway))
+                }
             }
-            override fun onError(message: String) {
-                scope.launch { snackbarHostState.showSnackbar(message) }
-            }
-        })
+        )
+        is DatabaseImportState.Finished -> LaunchedEffect(databaseImportState) {
+            onDatabaseImportFinished(databaseImportState.imported)
+            scope.launch { snackbarHostState.showSnackbar(databaseImportState.message) }
+        }
     }
     if (showImportDatabaseDialog) {
         AlertDialog(
@@ -818,11 +849,6 @@ private fun ThemeDialog(
 private interface DatabaseExportCallback {
     fun onSuccess()
     fun onError()
-}
-
-private interface DatabaseImportCallback {
-    fun onSuccess(message: String)
-    fun onError(message: String)
 }
 
 private class CreatePicturesExportFile : CreateDocument("application/zip") {
