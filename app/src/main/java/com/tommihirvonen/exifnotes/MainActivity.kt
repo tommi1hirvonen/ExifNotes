@@ -26,11 +26,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
+import androidx.lifecycle.lifecycleScope
 import com.google.android.libraries.places.api.Places
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesManager
 import com.tommihirvonen.exifnotes.util.purgeDirectory
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -48,13 +50,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Delete all complementary pictures, which are not linked to any frame.
-        // Do this each time the app is launched to keep the storage consumption to a minimum.
-        // If savedInstanceState is not null, then the activity is being recreated. In this case,
-        // don't delete pictures.
         if (savedInstanceState == null) {
-            complementaryPicturesManager.deleteUnusedPictures()
-
             // Delete all temporary files created when exporting rolls.
             // Files being shared have to remain available when the activity is recreated or restarted.
             getExternalFilesDir(null)?.purgeDirectory()
@@ -93,6 +89,9 @@ class MainActivity : ComponentActivity() {
             Places.initialize(applicationContext, apiKey)
         }
 
-        setContent { App(onFinish = ::finish) }
+        lifecycleScope.launch {
+            complementaryPicturesManager.preparePictures(deleteUnused = savedInstanceState == null)
+            setContent { App(onFinish = ::finish) }
+        }
     }
 }

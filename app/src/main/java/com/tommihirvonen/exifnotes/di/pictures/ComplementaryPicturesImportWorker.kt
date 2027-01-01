@@ -26,6 +26,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -36,12 +37,11 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.tommihirvonen.exifnotes.R
-import com.tommihirvonen.exifnotes.util.makeDirsIfNotExists
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.io.*
-import java.util.zip.ZipFile
-import java.util.zip.ZipInputStream
+import java.io.IOException
 
 class ComplementaryPicturesImportWorker(
     private val context: Context,
@@ -97,71 +97,39 @@ class ComplementaryPicturesImportWorker(
     }
 
     override suspend fun doWork(): Result {
-        if (runAttemptCount > 0) {
-            return Result.failure()
-        }
-
         val picturesUri = inputData.getString(TARGET_URI)?.toUri()
             ?: return Result.failure()
 
-        val (result, succeeded) = withContext(Dispatchers.IO) {
-
-            val filePath: String = try {
-                val inputStream = applicationContext.contentResolver.openInputStream(picturesUri)
-                val outputDir = applicationContext.externalCacheDir
-                val outputFile = File.createTempFile("pictures", ".zip", outputDir)
-                val outputStream: OutputStream = FileOutputStream(outputFile)
-                inputStream!!.copyTo(outputStream)
-                inputStream.close()
-                outputStream.close()
-                outputFile.absolutePath
-            } catch (e: IOException) {
-                e.printStackTrace()
-                return@withContext Result.failure() to false
+        val succeeded = withContext(Dispatchers.IO) {
+            val checkActive = {
+                ensureActive()
+                if (isStopped) throw CancellationException("Picture import stopped")
             }
-
-            val zipFile = File(filePath)
-            val targetDirectory = complementaryPicturesDirectoryProvider.directory
-                ?: return@withContext Result.failure() to false
-
             try {
-                val totalEntries = ZipFile(zipFile).size()
-                // If the zip file was empty, end here.
-                if (totalEntries == 0) {
-                    return@withContext Result.failure() to false
+                val targetDirectory = complementaryPicturesDirectoryProvider.directory
+                    ?: throw IOException("Picture directory is unavailable")
+                val pictureImport = ComplementaryPicturesImport(targetDirectory)
+                if (runAttemptCount > 0) {
+                    pictureImport.recover()
+                    return@withContext false
                 }
-                // Publish empty progress to tell the interface, that the process has begun.
-                total = totalEntries
-                setForeground(getForegroundInfo())
-                // Create target directory if it does not exists
-                targetDirectory.makeDirsIfNotExists()
-                ZipInputStream(FileInputStream(zipFile)).use { zipInputStream ->
-                    generateSequence { zipInputStream.nextEntry }.forEachIndexed { index, zipEntry ->
-                        if (isStopped) {
-                            return@withContext Result.success() to true
-                        }
-                        val targetFile = File(targetDirectory, zipEntry.name)
-                        if (!targetFile.canonicalPath.startsWith(targetDirectory.canonicalPath)) {
-                            throw SecurityException("Possible path traversal characters detected in zip entry path")
-                        } else if (zipEntry.isDirectory) {
-                            targetFile.makeDirsIfNotExists()
-                        } else {
-                            if (targetFile.exists()) {
-                                targetFile.delete()
-                            }
-                            FileOutputStream(targetFile).use { outputStream ->
-                                zipInputStream.copyTo(outputStream)
-                            }
-                            zipInputStream.closeEntry()
-                            progress = index + 1
-                            setForeground(getForegroundInfo())
-                        }
-                    }
+                pictureImport.run(
+                    openArchive = {
+                        applicationContext.contentResolver.openInputStream(picturesUri)
+                            ?: throw IOException("Could not open picture archive")
+                    },
+                    checkActive = checkActive
+                ) { completed, entryCount ->
+                    progress = completed
+                    total = entryCount
+                    setForeground(getForegroundInfo())
                 }
-                return@withContext Result.success() to true
+                true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
-                return@withContext Result.failure() to false
+                Log.e("PicturesImport", "Could not import complementary pictures", e)
+                false
             }
         }
 
@@ -174,7 +142,7 @@ class ComplementaryPicturesImportWorker(
             notify(resultNotificationId, notification)
         }
 
-        return result
+        return if (succeeded) Result.success() else Result.failure()
     }
 
     private fun createResultNotification(success: Boolean): Notification {

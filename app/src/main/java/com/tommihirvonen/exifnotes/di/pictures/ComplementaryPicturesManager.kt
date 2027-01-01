@@ -27,6 +27,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.data.repositories.FrameRepository
@@ -36,6 +37,9 @@ import java.util.*
 import javax.inject.Inject
 import javax.inject.Singleton
 import androidx.core.graphics.scale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Manages all complementary pictures attached to frames.
@@ -312,25 +316,31 @@ class ComplementaryPicturesManager @Inject constructor(
         exifInterface.saveAttributes()
     }
 
+    suspend fun preparePictures(deleteUnused: Boolean) = withContext(Dispatchers.IO) {
+        val directory = complementaryPicturesDirectoryProvider.directory ?: return@withContext
+        try {
+            ComplementaryPicturesImport(directory).recover {
+                if (deleteUnused) deleteUnusedPictures(directory)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("PicturesImport", "Could not prepare complementary pictures", e)
+        }
+    }
+
     /**
      * Deletes all complementary pictures which are not linked to any frame in the database.
      *
      */
-    fun deleteUnusedPictures() {
+    private fun deleteUnusedPictures(picturesDirectory: File) {
         // List of all filenames that are being used in the database
         val complementaryPictureFilenames = frameRepository.complementaryPictureFilenames
-        // The application private external storage directory, where complementary pictures are stored
-        val picturesDirectory = complementaryPicturesDirectoryProvider.directory
         // Create a FileNameFilter using the filenames
         val filter = FilenameFilter { _: File?, s: String? -> !complementaryPictureFilenames.contains(s) }
         // Delete all files, that are not filtered
-        if (picturesDirectory != null) {
-            val files = picturesDirectory.listFiles(filter)
-            if (files != null) {
-                for (pictureFile in files) {
-                    pictureFile.delete()
-                }
-            }
+        picturesDirectory.listFiles(filter)?.forEach { pictureFile ->
+            pictureFile.delete()
         }
     }
 }

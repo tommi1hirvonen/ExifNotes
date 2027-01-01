@@ -19,6 +19,7 @@
 package com.tommihirvonen.exifnotes.di.pictures
 
 import android.content.Context
+import android.system.Os
 import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -35,6 +36,7 @@ import com.tommihirvonen.exifnotes.data.repositories.FrameRepository
 import com.tommihirvonen.exifnotes.data.repositories.LabelRepository
 import com.tommihirvonen.exifnotes.data.repositories.LensRepository
 import com.tommihirvonen.exifnotes.data.repositories.RollRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -47,8 +49,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.time.LocalDateTime
 import java.util.UUID
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -249,8 +255,9 @@ class ComplementaryPicturesWorkersTest {
         val bytes1 = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 10, 20, 30)
         val bytes2 = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 40, 50, 60)
 
-        val importedFile1 = File(picturesDir, name1).also { createdPictureFiles.add(it) }
+        val importedFile1 = createPictureFile(name1, byteArrayOf(1, 2, 3))
         val importedFile2 = File(picturesDir, name2).also { createdPictureFiles.add(it) }
+        val unrelatedFile = createPictureFile("unrelated_${UUID.randomUUID()}.jpg", bytes1)
 
         val sourceZip = createZip(
             File(tempDir, "import_source.zip"),
@@ -270,6 +277,7 @@ class ComplementaryPicturesWorkersTest {
         assertTrue("Second imported file should exist", importedFile2.exists())
         assertArrayEquals(bytes1, importedFile1.readBytes())
         assertArrayEquals(bytes2, importedFile2.readBytes())
+        assertArrayEquals(bytes1, unrelatedFile.readBytes())
     }
 
     @Test
@@ -314,6 +322,135 @@ class ComplementaryPicturesWorkersTest {
 
         assertEquals(Result.failure(), result)
     }
+
+    @Test
+    fun importWorker_corruptReplacement_preservesOriginal() = runBlocking {
+        val originalBytes = byteArrayOf(1, 2, 3)
+        val original = createPictureFile("${UUID.randomUUID()}.jpg", originalBytes)
+        val archive = createZip(
+            File(tempDir, "corrupt_replacement.zip"),
+            mapOf(original.name to byteArrayOf(4, 5, 6)),
+            corruptEntry = original.name
+        )
+
+        assertEquals(Result.failure(), runImportWorker(archive))
+        assertArrayEquals(originalBytes, original.readBytes())
+    }
+
+    @Test
+    fun importWorker_corruptSecondEntry_preservesBothOriginals() = runBlocking {
+        val originalBytes = byteArrayOf(1, 2, 3)
+        val first = createPictureFile("${UUID.randomUUID()}.jpg", originalBytes)
+        val second = createPictureFile("${UUID.randomUUID()}.jpg", originalBytes)
+        val archive = createZip(
+            File(tempDir, "corrupt_second.zip"),
+            linkedMapOf(first.name to byteArrayOf(4), second.name to byteArrayOf(5)),
+            corruptEntry = second.name
+        )
+
+        assertEquals(Result.failure(), runImportWorker(archive))
+        assertArrayEquals(originalBytes, first.readBytes())
+        assertArrayEquals(originalBytes, second.readBytes())
+    }
+
+    @Test
+    fun import_cancelledDuringExtraction_preservesOriginals() = runBlocking {
+        withImportFixture { directory, archive, first, second, _ ->
+            val failure = runCatching {
+                ComplementaryPicturesImport(directory).run(archive::inputStream, {}) { progress, _ ->
+                    if (progress == 1) throw CancellationException("Import cancelled")
+                }
+            }.exceptionOrNull()
+            assertTrue(failure is CancellationException)
+            assertArrayEquals(byteArrayOf(1), first.readBytes())
+            assertArrayEquals(byteArrayOf(2), second.readBytes())
+        }
+    }
+
+    @Test
+    fun import_writeFailsAfterPartialExtraction_preservesOriginals() = runBlocking {
+        withImportFixture { directory, archive, first, second, _ ->
+            val failure = runCatching {
+                ComplementaryPicturesImport(directory, openStagedFile = { file ->
+                    val stream = file.outputStream()
+                    object : OutputStream() {
+                        override fun write(value: Int) {
+                            stream.write(value)
+                            throw IOException("Injected staging write failure")
+                        }
+
+                        override fun close() = stream.close()
+                    }
+                }).run(archive::inputStream, {}) { _, _ -> }
+            }.exceptionOrNull()
+            assertEquals("Injected staging write failure", failure?.message)
+            assertArrayEquals(byteArrayOf(1), first.readBytes())
+            assertArrayEquals(byteArrayOf(2), second.readBytes())
+        }
+    }
+
+    @Test
+    fun import_cancelledDuringCommit_rollsBackInstalledPictures() = runBlocking {
+        assertRollback(CancellationException("Import cancelled"), simulateRestart = false)
+    }
+
+    @Test
+    fun import_replacementFailure_rollsBackInstalledPictures() = runBlocking {
+        assertRollback(IOException("Injected replacement failure"), simulateRestart = false)
+    }
+
+    @Test
+    fun import_restartDuringCommit_recoversInstalledPictures() = runBlocking {
+        assertRollback(AssertionError("Simulated process exit"), simulateRestart = true)
+    }
+
+    private suspend fun assertRollback(failure: Throwable, simulateRestart: Boolean) {
+        withImportFixture { directory, archive, first, second, added ->
+            val thrown = runCatching {
+                ComplementaryPicturesImport(directory, installPicture = { source, target ->
+                    if (target == second) throw failure
+                    Os.rename(source.path, target.path)
+                }).run(archive::inputStream, {}) { _, _ -> }
+            }.exceptionOrNull()
+            assertEquals(failure, thrown)
+            if (simulateRestart) {
+                assertArrayEquals(byteArrayOf(4, 7), first.readBytes())
+                assertTrue(added.exists())
+                ComplementaryPicturesImport(directory).recover()
+            }
+            assertArrayEquals(byteArrayOf(1), first.readBytes())
+            assertArrayEquals(byteArrayOf(2), second.readBytes())
+            assertFalse(added.parentFile!!.exists())
+            assertTrue(File(directory.parentFile, ".complementary-pictures-import").list().isNullOrEmpty())
+        }
+    }
+
+    private suspend fun withImportFixture(
+        test: suspend (directory: File, archive: File, first: File, second: File, added: File) -> Unit
+    ) {
+        val directory = File(tempDir, "Pictures").apply { mkdir() }.canonicalFile
+        val first = File(directory, "first.jpg").apply { writeBytes(byteArrayOf(1)) }
+        val second = File(directory, "second.jpg").apply { writeBytes(byteArrayOf(2)) }
+        val added = File(directory, "nested/added.jpg")
+        val archive = createZip(
+            File(tempDir, "import.zip"),
+            linkedMapOf(
+                "first.jpg" to byteArrayOf(4, 7),
+                "nested/added.jpg" to byteArrayOf(5),
+                "second.jpg" to byteArrayOf(6)
+            )
+        )
+        test(directory, archive, first, second, added)
+    }
+
+    private suspend fun runImportWorker(archive: File): Result =
+        TestListenableWorkerBuilder<ComplementaryPicturesImportWorker>(context)
+            .setInputData(
+                workDataOf(ComplementaryPicturesImportWorker.TARGET_URI to archive.toUri().toString())
+            )
+            .setRunAttemptCount(0)
+            .build()
+            .doWork()
 
     @Test
     fun importWorker_emptyZip_returnsFailure() = runBlocking {
@@ -364,12 +501,35 @@ class ComplementaryPicturesWorkersTest {
         }
     }
 
-    private fun createZip(target: File, entries: Map<String, ByteArray>): File {
-        ZipOutputStream(FileOutputStream(target)).use { zos ->
-            entries.forEach { (name, content) ->
-                zos.putNextEntry(ZipEntry(name))
-                zos.write(content)
-                zos.closeEntry()
+    private fun createZip(
+        target: File,
+        entries: Map<String, ByteArray>,
+        corruptEntry: String? = null
+    ): File {
+        var corruptOffset: Long? = null
+        FileOutputStream(target).use { output ->
+            ZipOutputStream(output).use { zos ->
+                entries.forEach { (name, content) ->
+                    val entry = ZipEntry(name)
+                    if (name == corruptEntry) {
+                        entry.method = ZipEntry.STORED
+                        entry.size = content.size.toLong()
+                        entry.crc = CRC32().apply { update(content) }.value
+                    }
+                    zos.putNextEntry(entry)
+                    if (name == corruptEntry) corruptOffset = output.channel.position()
+                    zos.write(content)
+                    zos.closeEntry()
+                }
+            }
+        }
+        // Keep the ZIP structure and its recorded CRC intact.
+        corruptOffset?.let { offset ->
+            RandomAccessFile(target, "rw").use { file ->
+                file.seek(offset)
+                val value = file.readUnsignedByte()
+                file.seek(offset)
+                file.write(value xor 1)
             }
         }
         return target
