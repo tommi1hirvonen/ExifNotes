@@ -21,6 +21,7 @@ package com.tommihirvonen.exifnotes
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
@@ -169,11 +170,13 @@ fun App(onFinish: () -> Unit) {
             }
             composable<LocationPick> { backStackEntry ->
                 val frameEditEntry = remember(backStackEntry) {
-                    try {
-                        navController.getBackStackEntry<FrameEdit>()
-                    } catch (_: IllegalArgumentException) {
-                        navController.getBackStackEntry<RollsMapFrameEdit>()
-                    }
+                    runCatching { navController.getBackStackEntry<FrameEdit>() }
+                        .recoverCatching { navController.getBackStackEntry<RollsMapFrameEdit>() }
+                        .getOrNull()
+                }
+                if (frameEditEntry == null) {
+                    LaunchedEffect(backStackEntry) { navController.navigateUp() }
+                    return@composable
                 }
                 val frameViewModel = frameEditorViewModel(frameEditEntry)
                 LocationPickScreen(
@@ -358,11 +361,13 @@ fun App(onFinish: () -> Unit) {
             composable<FrameLensEdit> { backStackEntry ->
                 val lensEdit = backStackEntry.toRoute<FrameLensEdit>()
                 val frameEditEntry = remember(backStackEntry) {
-                    try {
-                        navController.getBackStackEntry<FrameEdit>()
-                    } catch (_: IllegalArgumentException) {
-                        navController.getBackStackEntry<RollsMapFrameEdit>()
-                    }
+                    runCatching { navController.getBackStackEntry<FrameEdit>() }
+                        .recoverCatching { navController.getBackStackEntry<RollsMapFrameEdit>() }
+                        .getOrNull()
+                }
+                if (frameEditEntry == null) {
+                    LaunchedEffect(backStackEntry) { navController.navigateUp() }
+                    return@composable
                 }
                 val frameViewModel = frameEditorViewModel(frameEditEntry)
                 InterchangeableLensEditScreen(
@@ -384,11 +389,13 @@ fun App(onFinish: () -> Unit) {
             dialog<FrameFilterEdit> { backStackEntry ->
                 val filter = backStackEntry.toRoute<FrameFilterEdit>()
                 val frameEditEntry = remember(backStackEntry) {
-                    try {
-                        navController.getBackStackEntry<FrameEdit>()
-                    } catch (_: IllegalArgumentException) {
-                        navController.getBackStackEntry<RollsMapFrameEdit>()
-                    }
+                    runCatching { navController.getBackStackEntry<FrameEdit>() }
+                        .recoverCatching { navController.getBackStackEntry<RollsMapFrameEdit>() }
+                        .getOrNull()
+                }
+                if (frameEditEntry == null) {
+                    LaunchedEffect(backStackEntry) { navController.navigateUp() }
+                    return@dialog
                 }
                 val frameViewModel = frameEditorViewModel(frameEditEntry)
                 FilterEditScreen(
