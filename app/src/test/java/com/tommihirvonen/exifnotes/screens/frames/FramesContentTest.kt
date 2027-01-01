@@ -23,8 +23,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -147,6 +149,8 @@ class FramesContentTest {
 
         composeTestRule.onNodeWithText("Canon FD 28mm").assertIsDisplayed()
         composeTestRule.onNodeWithText("Nikon 50mm").assertIsDisplayed()
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.FrameActions))
+            .assertCountEquals(2)
 
         composeTestRule.onNodeWithText("street portrait").performClick()
 
@@ -165,6 +169,8 @@ class FramesContentTest {
         )
 
         composeTestRule.onNodeWithText("1/2").assertIsDisplayed()
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.FrameActions))
+            .assertCountEquals(0)
 
         composeTestRule.onNodeWithTag("action_mode_close_button").performClick()
 

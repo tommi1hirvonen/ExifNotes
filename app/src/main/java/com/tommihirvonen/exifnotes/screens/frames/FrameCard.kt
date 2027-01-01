@@ -204,6 +204,7 @@ fun FrameCard(
     modifier: Modifier = Modifier,
     frame: Frame,
     selected: Boolean,
+    showContextMenu: Boolean = !selected,
     onEdit: () -> Unit = {},
     onInsertBefore: () -> Unit = {},
     onInsertAfter: () -> Unit = {},
@@ -211,8 +212,6 @@ fun FrameCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val cardColor by animateColorAsState(
         targetValue = if (selected)
@@ -351,64 +350,68 @@ fun FrameCard(
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 6.dp)
-        ) {
-            IconButton(onClick = { menuExpanded = true }) {
-                Icon(
-                    imageVector = Icons.Outlined.MoreVert,
-                    contentDescription = stringResource(R.string.FrameActions)
-                )
-            }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false }
+        if (showContextMenu) {
+            var menuExpanded by remember { mutableStateOf(false) }
+            var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 6.dp)
             ) {
-                FrameCardMenuItems(
-                    frameCount = frame.count,
-                    onEdit = {
-                        menuExpanded = false
-                        onEdit()
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = stringResource(R.string.FrameActions)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    FrameCardMenuItems(
+                        frameCount = frame.count,
+                        onEdit = {
+                            menuExpanded = false
+                            onEdit()
+                        },
+                        onInsertAfter = {
+                            menuExpanded = false
+                            onInsertAfter()
+                        },
+                        onInsertBefore = {
+                            menuExpanded = false
+                            onInsertBefore()
+                        },
+                        onDelete = {
+                            menuExpanded = false
+                            showDeleteConfirmDialog = true
+                        }
+                    )
+                }
+            }
+            if (showDeleteConfirmDialog) {
+                AlertDialog(
+                    title = {
+                        Text(pluralStringResource(R.plurals.ConfirmFramesDelete, 1, 1))
                     },
-                    onInsertAfter = {
-                        menuExpanded = false
-                        onInsertAfter()
+                    onDismissRequest = { showDeleteConfirmDialog = false },
+                    dismissButton = {
+                        TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                            Text(stringResource(R.string.Cancel))
+                        }
                     },
-                    onInsertBefore = {
-                        menuExpanded = false
-                        onInsertBefore()
-                    },
-                    onDelete = {
-                        menuExpanded = false
-                        showDeleteConfirmDialog = true
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                showDeleteConfirmDialog = false
+                                onDelete()
+                            }
+                        ) {
+                            Text(stringResource(R.string.OK))
+                        }
                     }
                 )
             }
-        }
-        if (showDeleteConfirmDialog) {
-            AlertDialog(
-                title = {
-                    Text(pluralStringResource(R.plurals.ConfirmFramesDelete, 1, 1))
-                },
-                onDismissRequest = { showDeleteConfirmDialog = false },
-                dismissButton = {
-                    TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                        Text(stringResource(R.string.Cancel))
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            showDeleteConfirmDialog = false
-                            onDelete()
-                        }
-                    ) {
-                        Text(stringResource(R.string.OK))
-                    }
-                }
-            )
         }
         Box(modifier = Modifier
             .align(Alignment.TopStart)

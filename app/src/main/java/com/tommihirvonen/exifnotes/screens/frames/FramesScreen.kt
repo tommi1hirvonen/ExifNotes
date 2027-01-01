@@ -723,6 +723,7 @@ internal fun FramesContent(
                             .animateItem(),
                         frame = frame,
                         selected = selectedFrames.any { it.id == frame.id },
+                        showContextMenu = !actionModeEnabled,
                         onEdit = { onFrameClick(frame) },
                         onInsertBefore = { onInsertFrameBefore(frame) },
                         onInsertAfter = { onInsertFrameAfter(frame) },
