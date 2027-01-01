@@ -18,8 +18,11 @@
 
 package com.tommihirvonen.exifnotes.screens
 
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.format.DateFormat
 import android.text.method.LinkMovementMethod
+import android.text.style.BulletSpan
 import android.widget.TextView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,14 +122,25 @@ private fun DialogContentPreview() {
 }
 
 @Composable
-fun StyledText(text: CharSequence, modifier: Modifier = Modifier, enableLinks: Boolean = false) {
+fun StyledText(
+    text: CharSequence,
+    modifier: Modifier = Modifier,
+    enableLinks: Boolean = false,
+    indentBulletItems: Boolean = false
+) {
     val textColor = LocalContentColor.current.toArgb()
     val linkColor = MaterialTheme.colorScheme.primary.toArgb()
+    val displayText = if (indentBulletItems) {
+        val bulletGap = with(LocalDensity.current) { 6.dp.roundToPx() }
+        remember(text, bulletGap) { text.withBulletSpans(bulletGap) }
+    } else {
+        text
+    }
     AndroidView(
         modifier = modifier,
         factory = { context -> TextView(context) },
         update = {
-            it.text = text
+            it.text = displayText
             it.setTextColor(textColor)
             it.movementMethod = if (enableLinks) LinkMovementMethod.getInstance() else null
             if (enableLinks) {
@@ -133,6 +148,19 @@ fun StyledText(text: CharSequence, modifier: Modifier = Modifier, enableLinks: B
             }
         }
     )
+}
+
+private val bulletItemPattern = Regex("(?:^|(?<=\\n))• [^\\n]+\\n?")
+
+private fun CharSequence.withBulletSpans(gapWidth: Int): CharSequence {
+    val styledText = SpannableStringBuilder(this)
+    for (item in bulletItemPattern.findAll(this).toList().asReversed()) {
+        val start = item.range.first
+        val end = item.range.last + 1
+        styledText.delete(start, start + 2)
+        styledText.setSpan(BulletSpan(gapWidth), start, end - 2, Spanned.SPAN_PARAGRAPH)
+    }
+    return styledText
 }
 
 @Preview

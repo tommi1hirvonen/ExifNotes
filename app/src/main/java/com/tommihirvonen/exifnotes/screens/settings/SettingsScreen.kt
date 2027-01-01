@@ -402,7 +402,7 @@ private fun SettingsList(
         val text = textResource(R.string.VersionHistoryStatement)
         InfoDialog(
             title = { Text(stringResource(R.string.VersionHistory)) },
-            text = { StyledText(text) },
+            text = { StyledText(text, indentBulletItems = true) },
             onDismiss = { showVersionHistoryDialog = false }
         )
     }

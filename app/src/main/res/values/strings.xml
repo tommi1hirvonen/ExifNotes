@@ -633,9 +633,7 @@
         \n\n<b>v1.7.3 2017-04-14:</b>
         \n\u2022 Bug fixes
         \n\u2022 Added a dark theme option
-        \n\u2022 Added new tags:
-        \n\t\t\t\u2022 ImageDescription
-        \n\t\t\t\u2022 DateTimeOriginal
+        \n\u2022 Added new tags: ImageDescription and DateTimeOriginal
         \n\n<b>v1.7.2 2017-03-30:</b>
         \n\u2022 Fixed a bug which rejected valid database imports
         \n\n<b>v1.7.1 2017-03-27:</b>

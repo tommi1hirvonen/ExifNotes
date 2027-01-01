@@ -89,7 +89,7 @@ private fun TermsOfUseDialogContent(
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
                 AboutAndTermsOfUseText(versionName)
-                StyledText(textResource(R.string.Updates))
+                StyledText(textResource(R.string.Updates), indentBulletItems = true)
             }
         }
     )
