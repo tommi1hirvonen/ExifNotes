@@ -21,8 +21,6 @@ package com.tommihirvonen.exifnotes.di.export
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -97,6 +95,8 @@ class RollShareIntentBuilder @Inject constructor(
         }
 
         val containsZip = options.contains(RollExportOptionData.JSONZip)
+        val authority = "${context.packageName}.provider"
+        val uris = files.map { file -> FileProvider.getUriForFile(context, authority, file) }
 
         if (files.count() == 1) {
             // Only one file is being shared
@@ -105,13 +105,7 @@ class RollShareIntentBuilder @Inject constructor(
             shareIntent.type = if (containsZip) "application/zip" else "text/plain"
             val file = files.first()
 
-            //Android Nougat requires that the file is given via FileProvider
-            val uri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                FileProvider.getUriForFile(context, context.applicationContext
-                    .packageName + ".provider", file)
-            } else {
-                Uri.fromFile(file)
-            }
+            val uri = uris.single()
             shareIntent.putExtra(Intent.EXTRA_STREAM, uri)
             shareIntent.clipData = ClipData.newUri(context.contentResolver, file.name, uri)
             shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -121,18 +115,7 @@ class RollShareIntentBuilder @Inject constructor(
             shareIntent = Intent(Intent.ACTION_SEND_MULTIPLE)
             shareIntent.type = if (containsZip) "*/*" else "text/plain"
 
-            val uris = files.map { file ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    FileProvider.getUriForFile(context, context.applicationContext
-                        .packageName + ".provider", file)
-                } else {
-                    Uri.fromFile(file)
-                }
-            }
-            val arrayList = arrayListOf<Uri>().apply {
-                addAll(uris)
-            }
-            shareIntent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayList)
+            shareIntent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
             shareIntent.clipData = ClipData.newUri(
                 context.contentResolver, files.first().name, uris.first()
             ).apply {

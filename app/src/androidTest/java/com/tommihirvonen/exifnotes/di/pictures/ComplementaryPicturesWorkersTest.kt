@@ -317,7 +317,11 @@ class ComplementaryPicturesWorkersTest {
 
     @Test
     fun importWorker_emptyZip_returnsFailure() = runBlocking {
-        val emptyZip = createZip(File(tempDir, "empty.zip"), emptyMap())
+        val emptyZip = File(tempDir, "empty.zip").apply {
+            // An empty ZIP contains only the 22-byte end of central directory record.
+            // Android 5.0's ZipOutputStream refuses to write archives with no entries.
+            writeBytes(byteArrayOf(0x50, 0x4b, 0x05, 0x06).copyOf(22))
+        }
         val worker = TestListenableWorkerBuilder<ComplementaryPicturesImportWorker>(context)
             .setInputData(
                 workDataOf(ComplementaryPicturesImportWorker.TARGET_URI to emptyZip.toUri().toString())
