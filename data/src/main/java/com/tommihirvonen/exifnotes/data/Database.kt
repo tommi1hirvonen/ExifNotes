@@ -32,6 +32,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import androidx.core.database.sqlite.transaction
@@ -225,6 +226,45 @@ class Database private constructor(
      * @return File referencing the database file used by this SQLite database
      */
     fun getDatabaseFile(): File = context.getDatabasePath(databaseName)
+
+    // Keep the helper open for the entire operation, including cursor reads and transactions.
+    // The same reentrant monitor protects snapshot creation and import replacement.
+    internal inline fun <T> read(block: (SQLiteDatabase) -> T): T =
+        synchronized(this) { block(readableDatabase) }
+
+    internal inline fun <T> write(block: (SQLiteDatabase) -> T): T =
+        synchronized(this) { block(writableDatabase) }
+
+    internal inline fun <T> writeTransaction(block: SQLiteDatabase.() -> T): T =
+        write { it.transaction { block() } }
+
+    /**
+     * Writes a standalone database backup. The destination is opened after the snapshot is ready
+     * and live database access has resumed.
+     */
+    @Throws(IOException::class)
+    fun exportDatabase(openOutput: () -> OutputStream) {
+        val snapshot = File.createTempFile("filmnotes-export-", ".db", context.cacheDir)
+        try {
+            synchronized(this) {
+                try {
+                    val live = getDatabaseFile()
+                    // Initialize a fresh database if export is the first operation.
+                    if (!live.exists()) writableDatabase
+                    close()
+                    prepareStandaloneDatabase(live)
+                    live.copyTo(snapshot, overwrite = true)
+                } catch (e: SQLiteException) {
+                    throw IOException("Could not create database snapshot", e)
+                }
+            }
+            snapshot.inputStream().use { input ->
+                openOutput().use { output -> input.copyTo(output) }
+            }
+        } finally {
+            snapshot.delete()
+        }
+    }
 
     /**
      * Migrates and validates a backup before replacing the live database.

@@ -20,7 +20,6 @@ package com.tommihirvonen.exifnotes.data.repositories
 
 import android.content.ContentValues
 import android.database.Cursor
-import androidx.core.database.sqlite.transaction
 import com.tommihirvonen.exifnotes.core.decimalString
 import com.tommihirvonen.exifnotes.core.entities.Filter
 import com.tommihirvonen.exifnotes.core.entities.Frame
@@ -52,7 +51,7 @@ class FrameRepository @Inject constructor(
         return frame
     }
 
-    fun insertFrame(value: Frame): Frame = database.writableDatabase.transaction {
+    fun insertFrame(value: Frame): Frame = database.writeTransaction {
         execSQL(
             "update $TABLE_FRAMES set $KEY_COUNT = $KEY_COUNT + 1 " +
                 "where $KEY_ROLL_ID = ? and $KEY_COUNT >= ?",

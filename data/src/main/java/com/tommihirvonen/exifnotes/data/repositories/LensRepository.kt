@@ -34,8 +34,8 @@ import javax.inject.Singleton
 class LensRepository @Inject constructor(private val database: Database) {
 
     fun addLens(lens: Lens, database: SQLiteDatabase? = null): Lens {
-        val db = database ?: this.database.writableDatabase
-        val id = db.insert(TABLE_LENSES, buildLensContentValues(lens))
+        val values = buildLensContentValues(lens)
+        val id = database?.insert(TABLE_LENSES, values) ?: this.database.insert(TABLE_LENSES, values)
         return lens.copy(id = id)
     }
 
@@ -113,9 +113,7 @@ class LensRepository @Inject constructor(private val database: Database) {
     }
 
     fun deleteLens(lens: Lens, database: SQLiteDatabase? = null): Int {
-        val db = database ?: this.database.writableDatabase
-        return db
-            .from(TABLE_LENSES)
+        return (database?.from(TABLE_LENSES) ?: this.database.from(TABLE_LENSES))
             .where { KEY_LENS_ID eq lens.id }
             .delete()
     }
@@ -126,10 +124,8 @@ class LensRepository @Inject constructor(private val database: Database) {
         .exists()
 
     fun updateLens(lens: Lens, database: SQLiteDatabase? = null): Int {
-        val db = database ?: this.database.writableDatabase
         val contentValues = buildLensContentValues(lens)
-        return db
-            .from(TABLE_LENSES)
+        return (database?.from(TABLE_LENSES) ?: this.database.from(TABLE_LENSES))
             .where { KEY_LENS_ID eq lens.id }
             .update(contentValues)
     }

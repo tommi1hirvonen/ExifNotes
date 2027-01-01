@@ -26,8 +26,8 @@ import androidx.work.OneTimeWorkRequest
 import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
 import com.tommihirvonen.exifnotes.theme.Theme
 import com.tommihirvonen.exifnotes.theme.ThemeViewModel
+import kotlinx.coroutines.runBlocking
 import org.junit.After
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -152,19 +152,34 @@ class PreferencesViewModelTest {
     }
 
     @Test
-    fun databaseExportCopiesDatabaseBytesAndCallsSuccess() {
-        fixture.database.writableDatabase
+    fun databaseExportWritesOpenableBackupAndCallsSuccessAfterClose() = runBlocking {
+        fixture.rollRepository.addRoll(Roll(name = "Exported Roll", date = LocalDateTime.now()))
         val documents = RecordingDocuments()
         val viewModel = settingsViewModel(RecordingScheduler(), documents)
         var succeeded = false
         var failed = false
 
-        viewModel.exportDatabase(android.net.Uri.parse("content://test/export"), { succeeded = true }, { failed = true })
+        viewModel.exportDatabase(android.net.Uri.parse("content://test/export"), {
+            assertTrue(documents.outputClosed)
+            succeeded = true
+        }, { failed = true })
 
         assertTrue(succeeded)
         assertFalse(failed)
-        assertTrue(documents.outputClosed)
-        assertArrayEquals(fixture.database.getDatabaseFile().readBytes(), documents.output.toByteArray())
+        val backup = File.createTempFile("app-export-test", ".db", application.cacheDir)
+        try {
+            backup.writeBytes(documents.output.toByteArray())
+            SQLiteDatabase.openDatabase(backup.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                db.rawQuery("SELECT rollname FROM rolls", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("Exported Roll", cursor.getString(0))
+                    assertFalse(cursor.moveToNext())
+                }
+            }
+        } finally {
+            SQLiteDatabase.deleteDatabase(backup)
+        }
+        assertNoExportSnapshots()
     }
 
     @Test
@@ -267,14 +282,36 @@ class PreferencesViewModelTest {
     }
 
     @Test
-    fun databaseExportReportsUnavailableDestination() {
+    fun databaseExportReportsUnavailableDestination() = runBlocking {
         val documents = RecordingDocuments().apply { outputAvailable = false }
         val viewModel = settingsViewModel(RecordingScheduler(), documents)
         var failed = false
 
-        viewModel.exportDatabase(android.net.Uri.parse("content://test/export"), {}, { failed = true })
+        viewModel.exportDatabase(android.net.Uri.parse("content://test/export"), {
+            throw AssertionError("Export succeeded without a destination")
+        }, { failed = true })
 
         assertTrue(failed)
+        assertNoExportSnapshots()
+    }
+
+    @Test
+    fun databaseExportReportsDestinationCloseFailureAndDeletesSnapshot() = runBlocking {
+        val documents = RecordingDocuments().apply { outputCloseError = IOException("Close failed") }
+        val viewModel = settingsViewModel(RecordingScheduler(), documents)
+        var failed = false
+
+        viewModel.exportDatabase(android.net.Uri.parse("content://test/export"), {
+            throw AssertionError("Export succeeded after a destination error")
+        }, { failed = true })
+
+        assertTrue(failed)
+        assertTrue(documents.outputClosed)
+        assertNoExportSnapshots()
+    }
+
+    private fun assertNoExportSnapshots() {
+        assertTrue(application.cacheDir.listFiles().orEmpty().none { it.name.startsWith("filmnotes-export-") })
     }
 
     private class RecordingScheduler : SettingsWorkScheduler {
@@ -292,10 +329,12 @@ class PreferencesViewModelTest {
         var cacheCopyError: IOException? = null
         var cachedFile: File? = null
         var outputClosed = false
+        var outputCloseError: IOException? = null
         val output = object : ByteArrayOutputStream() {
             override fun close() {
                 outputClosed = true
                 super.close()
+                outputCloseError?.let { throw it }
             }
         }
         override fun displayName(uri: android.net.Uri): String? = name

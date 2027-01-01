@@ -21,6 +21,6 @@ package com.tommihirvonen.exifnotes.data.dsl
 import android.database.sqlite.SQLiteDatabase
 
 internal interface DatabaseProvider {
-    val read: SQLiteDatabase
-    val write: SQLiteDatabase
+    fun <T> read(block: (SQLiteDatabase) -> T): T
+    fun <T> write(block: (SQLiteDatabase) -> T): T
 }

@@ -110,6 +110,7 @@ fun SettingsScreen(
     val fileEnding = settingsViewModel.fileEnding.collectAsState()
     val ignoreWarnings = settingsViewModel.ignoreWarnings.collectAsState()
     val theme = themeViewModel.theme.collectAsState()
+    val scope = rememberCoroutineScope()
 
     SettingsList(
         locationUpdatesEnabled = locationUpdatesEnabled.value,
@@ -131,11 +132,13 @@ fun SettingsScreen(
         onPicturesExportRequested = settingsViewModel::exportComplementaryPictures,
         onPicturesImportRequested = settingsViewModel::importComplementaryPictures,
         onDatabaseExportRequested = { uri, callback ->
-            settingsViewModel.exportDatabase(
-                destinationUri = uri,
-                onSuccess = callback::onSuccess,
-                onError = callback::onError
-            )
+            scope.launch {
+                settingsViewModel.exportDatabase(
+                    destinationUri = uri,
+                    onSuccess = callback::onSuccess,
+                    onError = callback::onError
+                )
+            }
         },
         onDatabaseImportRequested = { uri, callback ->
             settingsViewModel.importDatabase(

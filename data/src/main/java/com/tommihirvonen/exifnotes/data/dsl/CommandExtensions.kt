@@ -20,11 +20,11 @@ package com.tommihirvonen.exifnotes.data.dsl
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import com.tommihirvonen.exifnotes.data.Database
 
 internal fun TableReference.delete(): Int {
     val (selection, selectionArgs) = filter ?: (null to null)
-    return db.write.delete(table, selection, selectionArgs?.toTypedArray())
+    return db.write { it.delete(table, selection, selectionArgs?.toTypedArray()) }
 }
 
 internal fun TableReference.update(valuesBuilder: ContentValues.() -> Any) : Int {
@@ -35,19 +35,17 @@ internal fun TableReference.update(valuesBuilder: ContentValues.() -> Any) : Int
 
 internal fun TableReference.update(values: ContentValues) : Int {
     val (selection, selectionArgs) = filter ?: (null to null)
-    return db.write.update(table, values, selection, selectionArgs?.toTypedArray())
+    return db.write { it.update(table, values, selection, selectionArgs?.toTypedArray()) }
 }
 
-internal fun SQLiteOpenHelper.insert(table: String,
-                                     valuesBuilder: ContentValues.() -> Any): Long {
+internal fun Database.insert(table: String, valuesBuilder: ContentValues.() -> Any): Long {
     val values = ContentValues()
     valuesBuilder(values)
     return insert(table, values)
 }
 
-internal fun SQLiteOpenHelper.insert(table: String, values: ContentValues): Long {
-    return writableDatabase.insert(table, values)
-}
+internal fun Database.insert(table: String, values: ContentValues): Long =
+    write { it.insert(table, values) }
 
 internal fun SQLiteDatabase.insert(table: String, values: ContentValues): Long {
     return insert(table, null, values)

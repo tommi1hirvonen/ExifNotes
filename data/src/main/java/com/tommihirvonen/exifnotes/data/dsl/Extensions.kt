@@ -19,9 +19,9 @@
 package com.tommihirvonen.exifnotes.data.dsl
 
 import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import com.tommihirvonen.exifnotes.data.Database
 
-internal fun SQLiteOpenHelper.from(table: String) =
+internal fun Database.from(table: String) =
     TableReference(SQLiteHelperAdapter(this), table)
 
 internal fun SQLiteDatabase.from(table: String) =

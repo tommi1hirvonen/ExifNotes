@@ -30,7 +30,6 @@ import com.tommihirvonen.exifnotes.data.constants.*
 import com.tommihirvonen.exifnotes.data.dsl.*
 import javax.inject.Inject
 import javax.inject.Singleton
-import androidx.core.database.sqlite.transaction
 
 @Singleton
 class CameraRepository @Inject constructor(
@@ -116,8 +115,7 @@ class CameraRepository @Inject constructor(
             .firstOrNull { it.getLong(KEY_LENS_ID) }
             ?: 0
 
-        val database = database.writableDatabase
-        return database.transaction {
+        return database.writeTransaction {
             // If the camera currently has a fixed lens, update/add it to the database.
             // This needs to be done first since the cameras table references the lenses table.
             val lens = camera.lens

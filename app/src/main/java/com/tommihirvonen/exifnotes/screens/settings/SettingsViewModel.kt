@@ -36,10 +36,12 @@ import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesExportWorker
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesImportWorker
 import com.tommihirvonen.exifnotes.util.packageInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileInputStream
 import java.io.IOException
 import javax.inject.Inject
 
@@ -190,20 +192,29 @@ class SettingsViewModel @Inject constructor(
         workScheduler.enqueue(request)
     }
 
-    fun exportDatabase(
+    suspend fun exportDatabase(
         destinationUri: Uri,
         onSuccess: () -> Unit,
         onError: () -> Unit
     ) {
         try {
-            val outputStream = documentGateway.openOutput(destinationUri)
-                ?: throw IOException("Could not open destination document")
-            outputStream.use { output -> FileInputStream(database.getDatabaseFile()).use { it.copyTo(output) } }
-            onSuccess()
+            withContext(Dispatchers.IO) {
+                database.exportDatabase {
+                    ensureActive()
+                    documentGateway.openOutput(destinationUri)
+                        ?: throw IOException("Could not open destination document")
+                }
+            }
         } catch (e: IOException) {
             e.printStackTrace()
             onError()
+            return
+        } catch (e: SecurityException) {
+            e.printStackTrace()
+            onError()
+            return
         }
+        onSuccess()
     }
 
     fun importDatabase(

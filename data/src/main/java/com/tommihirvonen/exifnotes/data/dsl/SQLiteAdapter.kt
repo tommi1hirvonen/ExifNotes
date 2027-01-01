@@ -20,7 +20,7 @@ package com.tommihirvonen.exifnotes.data.dsl
 
 import android.database.sqlite.SQLiteDatabase
 
-internal class SQLiteAdapter(val db: SQLiteDatabase) : DatabaseProvider {
-    override val read: SQLiteDatabase get() = db
-    override val write: SQLiteDatabase get() = db
+internal class SQLiteAdapter(private val db: SQLiteDatabase) : DatabaseProvider {
+    override fun <T> read(block: (SQLiteDatabase) -> T): T = block(db)
+    override fun <T> write(block: (SQLiteDatabase) -> T): T = block(db)
 }

@@ -19,9 +19,9 @@
 package com.tommihirvonen.exifnotes.data.dsl
 
 import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import com.tommihirvonen.exifnotes.data.Database
 
-internal class SQLiteHelperAdapter(val db: SQLiteOpenHelper) : DatabaseProvider {
-    override val read: SQLiteDatabase get() = db.readableDatabase
-    override val write: SQLiteDatabase get() = db.writableDatabase
+internal class SQLiteHelperAdapter(private val db: Database) : DatabaseProvider {
+    override fun <T> read(block: (SQLiteDatabase) -> T): T = db.read(block)
+    override fun <T> write(block: (SQLiteDatabase) -> T): T = db.write(block)
 }

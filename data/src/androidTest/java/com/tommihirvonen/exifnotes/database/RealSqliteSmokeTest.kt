@@ -16,13 +16,17 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.core.database.sqlite.transaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tommihirvonen.exifnotes.core.entities.Camera
 import com.tommihirvonen.exifnotes.data.Database
 import com.tommihirvonen.exifnotes.data.DatabaseImportResult
 import com.tommihirvonen.exifnotes.data.constants.*
 import com.tommihirvonen.exifnotes.data.integrity.ExifNotesIntegrityCheck
+import com.tommihirvonen.exifnotes.data.repositories.CameraRepository
+import com.tommihirvonen.exifnotes.data.repositories.LensRepository
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -31,6 +35,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class RealSqliteSmokeTest {
@@ -239,6 +246,85 @@ class RealSqliteSmokeTest {
         }
 
         assertEquals(setOf("RecoveryModel", "LiveModel"), getCameraModels(db.readableDatabase).toSet())
+    }
+
+    @Test
+    fun exportDatabase_roundTripPreservesCommittedWalData() {
+        val db = Database(context).also { database = it }
+        val sqlite = db.writableDatabase
+        assertTrue(sqlite.enableWriteAheadLogging())
+        insertCamera(sqlite, "WalMake", "WalModel")
+
+        // Prove the fixture exercises the bug. Copying just the live file loses the committed row.
+        val live = db.getDatabaseFile()
+        assertTrue(File(live.path + "-wal").length() > 0)
+        val mainFileOnly = live.copyTo(tempFile("main_file_only.db"))
+        SQLiteDatabase.openDatabase(mainFileOnly.path, null, SQLiteDatabase.OPEN_READWRITE).use {
+            assertTrue(getCameraModels(it).isEmpty())
+        }
+
+        val backup = tempFile("wal_export.db")
+        db.exportDatabase { backup.outputStream() }
+        insertCamera(db.writableDatabase, "LaterMake", "LaterModel")
+
+        assertEquals(DatabaseImportResult.SUCCESS, db.importDatabase(backup.path))
+        assertEquals(listOf("WalModel"), getCameraModels(db.readableDatabase))
+        assertTrue(ExifNotesIntegrityCheck(db.readableDatabase).runCheck())
+    }
+
+    @Test
+    fun exportDatabase_waitsForTransactionAndReleasesAccessBeforeOpeningDestination() {
+        val db = Database(context).also { database = it }
+        val cameras = CameraRepository(db, LensRepository(db))
+        val transactionStarted = CountDownLatch(1)
+        val commit = CountDownLatch(1)
+        val exportStarted = CountDownLatch(1)
+        val destinationOpened = CountDownLatch(1)
+        val resumeExport = CountDownLatch(1)
+        val backup = tempFile("concurrent_export.db")
+        val executor = Executors.newFixedThreadPool(3)
+        try {
+            val writer = executor.submit {
+                db.writeTransaction {
+                    assertTrue(cameras.addCamera(Camera(make = "Test", model = "Before snapshot")).id > 0)
+                    transactionStarted.countDown()
+                    assertTrue(commit.await(10, TimeUnit.SECONDS))
+                }
+            }
+            assertTrue(transactionStarted.await(10, TimeUnit.SECONDS))
+            val export = executor.submit {
+                exportStarted.countDown()
+                db.exportDatabase {
+                    destinationOpened.countDown()
+                    assertTrue(resumeExport.await(10, TimeUnit.SECONDS))
+                    backup.outputStream()
+                }
+            }
+            assertTrue(exportStarted.await(10, TimeUnit.SECONDS))
+            assertFalse(destinationOpened.await(200, TimeUnit.MILLISECONDS))
+            commit.countDown()
+            writer.get(10, TimeUnit.SECONDS)
+
+            assertTrue(destinationOpened.await(10, TimeUnit.SECONDS))
+            executor.submit {
+                assertTrue(cameras.addCamera(Camera(make = "Test", model = "After snapshot")).id > 0)
+            }.get(10, TimeUnit.SECONDS)
+            resumeExport.countDown()
+            export.get(10, TimeUnit.SECONDS)
+
+            SQLiteDatabase.openDatabase(backup.path, null, SQLiteDatabase.OPEN_READWRITE).use {
+                assertEquals(listOf("Before snapshot"), getCameraModels(it))
+            }
+            assertEquals(
+                setOf("Before snapshot", "After snapshot"),
+                getCameraModels(db.readableDatabase).toSet()
+            )
+        } finally {
+            commit.countDown()
+            resumeExport.countDown()
+            executor.shutdownNow()
+            assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS))
+        }
     }
 
     private fun version25Backup(name: String, prepare: (SQLiteDatabase) -> Unit = {}): File {
