@@ -29,6 +29,7 @@ import com.tommihirvonen.exifnotes.data.integrity.ExifNotesIntegrityCheck
 import com.tommihirvonen.exifnotes.data.repositories.FilmStockRepository
 import com.tommihirvonen.exifnotes.database.R
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
@@ -48,11 +49,12 @@ enum class DatabaseImportResult {
  * export and import functionality.
  */
 @Singleton
+// SQLiteOpenHelper implements AutoCloseable only starting at API 29.
 class Database private constructor(
     private val context: Context,
     private val databaseVersion: Int,
     databaseName: String
-) : SQLiteOpenHelper(context, databaseName, null, databaseVersion) {
+) : SQLiteOpenHelper(context, databaseName, null, databaseVersion), Closeable {
     @Inject
     constructor(@ApplicationContext context: Context)
             : this(context, DATABASE_VERSION, DATABASE_NAME)
