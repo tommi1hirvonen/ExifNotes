@@ -81,6 +81,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tommihirvonen.exifnotes.R
+import com.tommihirvonen.exifnotes.screens.AboutAndTermsOfUseText
 import com.tommihirvonen.exifnotes.screens.StyledText
 import com.tommihirvonen.exifnotes.screens.main.MainViewModel
 import com.tommihirvonen.exifnotes.theme.Theme
@@ -383,10 +384,9 @@ private fun SettingsList(
 
     if (showAboutDialog) {
         val versionName = LocalContext.current.packageInfo?.versionName ?: ""
-        val text = stringResource(R.string.AboutAndTermsOfUse, versionName).linkify()
         InfoDialog(
             title = { Text(stringResource(R.string.app_name)) },
-            text = { Text(text) },
+            text = { AboutAndTermsOfUseText(versionName) },
             onDismiss = { showAboutDialog = false }
         )
     }
@@ -399,10 +399,10 @@ private fun SettingsList(
         )
     }
     if (showVersionHistoryDialog) {
-        val text = stringResource(R.string.VersionHistoryStatement)
+        val text = textResource(R.string.VersionHistoryStatement)
         InfoDialog(
             title = { Text(stringResource(R.string.VersionHistory)) },
-            text = { Text(text) },
+            text = { StyledText(text) },
             onDismiss = { showVersionHistoryDialog = false }
         )
     }

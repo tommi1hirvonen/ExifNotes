@@ -18,6 +18,8 @@
 
 package com.tommihirvonen.exifnotes.screens
 
+import android.text.TextUtils
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,10 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.screens.settings.SettingsViewModel
-import com.tommihirvonen.exifnotes.util.linkify
 import com.tommihirvonen.exifnotes.util.packageInfo
+import com.tommihirvonen.exifnotes.util.textResource
 
 @Composable
 fun TermsOfUseDialog(
@@ -67,10 +70,6 @@ private fun TermsOfUseDialogContent(
     onAgree: () -> Unit,
     onDecline: () -> Unit
 ) {
-    val about = stringResource(R.string.AboutAndTermsOfUse, versionName)
-    val updates = stringResource(R.string.Updates)
-    val message = "$about\n\n\n$updates"
-    val annotated = message.linkify()
     AlertDialog(
         onDismissRequest = {},
         confirmButton = {
@@ -85,9 +84,19 @@ private fun TermsOfUseDialogContent(
         },
         title = { Text(stringResource(R.string.app_name)) },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(annotated)
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                AboutAndTermsOfUseText(versionName)
+                StyledText(textResource(R.string.Updates))
             }
         }
     )
+}
+
+@Composable
+internal fun AboutAndTermsOfUseText(versionName: String) {
+    val template = textResource(R.string.AboutAndTermsOfUse)
+    StyledText(TextUtils.expandTemplate(template, versionName), enableLinks = true)
 }

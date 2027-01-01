@@ -19,6 +19,7 @@
 package com.tommihirvonen.exifnotes.screens
 
 import android.text.format.DateFormat
+import android.text.method.LinkMovementMethod
 import android.widget.TextView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +54,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
@@ -74,6 +76,7 @@ import androidx.compose.runtime.toMutableStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -115,12 +118,19 @@ private fun DialogContentPreview() {
 }
 
 @Composable
-fun StyledText(text: CharSequence, modifier: Modifier = Modifier) {
+fun StyledText(text: CharSequence, modifier: Modifier = Modifier, enableLinks: Boolean = false) {
+    val textColor = LocalContentColor.current.toArgb()
+    val linkColor = MaterialTheme.colorScheme.primary.toArgb()
     AndroidView(
         modifier = modifier,
         factory = { context -> TextView(context) },
         update = {
             it.text = text
+            it.setTextColor(textColor)
+            it.movementMethod = if (enableLinks) LinkMovementMethod.getInstance() else null
+            if (enableLinks) {
+                it.setLinkTextColor(linkColor)
+            }
         }
     )
 }

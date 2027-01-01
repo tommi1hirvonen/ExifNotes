@@ -432,251 +432,255 @@
     <string name="UsedFilters">Choose used filter(s)</string>
     <string name="UsedLens">Choose used lens</string>
     <string name="UserAdded">User added</string>
-    <string name="AboutAndTermsOfUse">Version %s
-        \nExif Notes
-        \nCopyright © 2026  Exif Notes contributors
+    <string name="AboutAndTermsOfUse">Version ^1
+        \n<b>Exif Notes</b>
+        \nCopyright © 2027 Exif Notes Contributors
         \n\nThis program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
         \n\nThis program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more details.
-        \n\nYou should have received a copy of the GNU General Public License along with this program.  If not, see https://www.gnu.org/licenses/.
-        \n\nGitHub repository
-        \nhttps://github.com/tommi1hirvonen/ExifNotes
+        \n\nYou should have received a copy of the GNU General Public License along with this program.  If not, see <a href="https://www.gnu.org/licenses/">https://www.gnu.org/licenses/</a>.
+        \n\n<b>GitHub repository</b>
+        \n<a href="https://github.com/tommi1hirvonen/ExifNotes">https://github.com/tommi1hirvonen/ExifNotes</a>
     </string>
-    <string name="Updates">Updates in this version:
-        \n\n-Export and share a roll as a ZIP with its JSON data and complementary photos
-        \n-Record lens accessories such as teleconverters and focal reducers with their optical factors
-        \n-Store lens and filter thread sizes and match compatible gear by size
-        \n-Distinguish cameras and lenses with the same name by serial number in Gear and selection lists
-        \n-Insert frames before or after an existing frame, with timestamps estimated from neighboring frames
-        \n-Look up frame time zones from locations, set or clear them manually, and sort frames by time with UTC offsets
-        \n-Restore frame drafts and map state after Android stops the app during photo capture
-        \n-Validate and upgrade database backups before restoring them, and explain why an import failed
-        \n-Show favorite and archive actions that apply to the selected rolls and fix roll list refreshes
-        \n-Fix complementary photo exports for large libraries and keep shared exports available after an app restart
-        \n-Improve exported metadata with 35 mm-equivalent focal lengths, fractional focal lengths, normalized exposure values, and artist and copyright fields in JSON
+    <string name="Updates"><b>Updates in this version:</b>
+        \n\nNew features
+        \n\n\u2022 Record lens accessories such as teleconverters and focal reducers with their optical factors
+        \n\u2022 Improve exported metadata with 35 mm-equivalent focal lengths, fractional focal lengths, normalized exposure values, and artist and copyright fields in JSON
+        \n\u2022 Store lens and filter thread sizes and match compatible gear by size
+        \n\u2022 Look up frame time zones from locations, set or clear them manually, and sort frames by time with UTC offsets
+        \n\u2022 Export and share a roll as a ZIP with its JSON data and complementary photos
+        \n\u2022 Insert frames before or after an existing frame, with timestamps estimated from neighboring frames
+        \n\u2022 Distinguish cameras and lenses with the same name by serial number in Gear and selection lists
+        \n\nBug fixes
+        \n\n\u2022 Restore frame drafts and map state after Android stops the app during photo capture
+        \n\u2022 Validate and upgrade database backups before restoring them, and explain why an import failed
+        \n\u2022 Show favorite and archive actions that apply to the selected rolls and fix roll list refreshes
+        \n\u2022 Fix complementary photo exports for large libraries and keep shared exports available after an app restart
         \n
     </string>
     <string name="VersionHistory">Version history</string>
-    <string name="VersionHistoryStatement">v1.24.0 2026-12-31:
-        \n-Export and share a roll as a ZIP with its JSON data and complementary photos
-        \n-Record lens accessories such as teleconverters and focal reducers with their optical factors
-        \n-Store lens and filter thread sizes and match compatible gear by size
-        \n-Distinguish cameras and lenses with the same name by serial number in Gear and selection lists
-        \n-Insert frames before or after an existing frame, with timestamps estimated from neighboring frames
-        \n-Look up frame time zones from locations, set or clear them manually, and sort frames by time with UTC offsets
-        \n-Restore frame drafts and map state after Android stops the app during photo capture
-        \n-Validate and upgrade database backups before restoring them, and explain why an import failed
-        \n-Show favorite and archive actions that apply to the selected rolls and fix roll list refreshes
-        \n-Fix complementary photo exports for large libraries and keep shared exports available after an app restart
-        \n-Improve exported metadata with 35 mm-equivalent focal lengths, fractional focal lengths, normalized exposure values, and artist and copyright fields in JSON
-        \n\nv1.23.0 2026-08-22:
-        \n-Targeting Android 17
-        \n\nv1.22.2 2025-09-27:
-        \n-Bug fixes
-        \n\nv1.22.1 2025-07-30:
-        \n-Library updates
-        \n-Targeting Android 15
-        \n-Bug fixes
-        \n\nv1.22.0 2024-10-05:
-        \n-Complete UI/application layer rewrite
-        \n-Migrated from Views/XML to Jetpack Compose
-        \n\nv1.21.0 2024-02-24:
-        \n-Mark roll as favorite
-        \n-Categorize rolls with labels
-        \n-Library updates
-        \n-Code and project refactoring
-        \n\nv1.20.2 2024-01-01:
-        \n-Bug fixes
-        \n-Library updates
-        \n\nv1.20.1 2023-10-14:
-        \n-Bug fixes
-        \n-Themed app icon support
-        \n-Library and SDK updates
-        \n-Targeting Android 14
-        \n\nv1.20.0 2023-03-17:
-        \n-Implemented JetPack Navigation component
-        \n-Some landscape and tablet specific layout resources
-        \n-Search result autocomplete suggestions when editing a frame\'s location (Google Places API)
-        \n-Other minor UI changes
-        \n-Bug fixes
-        \n-Code refactoring
-        \n\nv1.19.0 2023-03-03:
-        \n-Rolls can be exported/shared in JSON format
-        \n-Custom aperture values can be added to lenses
-        \n-Frames can have custom shutter speed values
-        \n-Cameras have a default film format
-        \n-Negative frame counts are available when editing frames (starting from -3)
-        \n-Exported files are selected during export and not in settings
-        \n-Other small improvements
-        \n-Code refactoring
-        \n\nv1.18.5 2023-02-19:
-        \n-Bug fixes
-        \n\nv1.18.4 2023-02-12:
-        \n-Bug fixes
-        \n-Minor UX enhancements
-        \n\nv1.18.3 2023-01-22:
-        \n-Bug fixes
-        \n-Library updates
-        \n\nv1.18.2 2023-01-20:
-        \n-Decreased UI text, padding and margin sizes
-        \n\nv1.18.1 2023-01-15:
-        \n-Bug fixes
-        \n-Added link to GitHub repository to About dialog
-        \n\nv1.18.0 2023-01-02:
-        \n-Major code refactoring
-        \n-Material 3 theming
-        \n-Updated app icon
-        \n-Library and build tool updates
-        \n-Replaced deprecated methods
-        \n\nv1.17.1 2022-07-21:
-        \n-Library and build tool upgrades
-        \n-Replaced deprecated classes and methods
-        \n-Included comprehensive open source license notices for used dependencies
-        \n-Released source code under the GNU General Public License (GPLv3)
-        \n\nv1.17.0 2022-01-06:
-        \n-Fixed lens cameras: you can now add/edit fixed-lens cameras in gear settings. When adding frames with a camera that has a fixed-lens, you cannot select a lens in the frame\'s properties. The lens settings from the camera will be applied when adding new frames or editing existing frames. Filters can be linked to fixed-lens cameras in the gear settings.
-        \n-Replaced deprecated API/method calls, code refactoring
-        \n-Library updates
-        \n\nv1.16.1 2021-04-29:
-        \n-Fixes a bug which caused B (bulb) to be incorrectly preselected as the shutter speed value for new frames if previous frame\'s shutter speed value was empty
-        \n\nv1.16.0 2021-04-11:
-        \n-Replaced deprecated AsyncTasks with Kotlin coroutines
-        \n-New frame batch edit options
-        \n-Frames can be copied
-        \n-Library and dependency updates
-        \n-Code refactoring
-        \n\nv1.15.0 2020-12-24:
-        \n-Migrated all Java source code to Kotlin
-        \n-General code refactoring
-        \n-Enabled links in About and Help dialog
-        \n-Roll status is displayed in the list of rolls (loaded/unloaded/developed)
-        \n-UI improvements
-        \n-Moved the about and help dialogs from the overflow menu to settings
-        \n\nv1.14.2 2020-06-09:
-        \n-Changed date and time format from yyyy-M-d H:m to yyyy-MM-dd HH:mm for a prettier appearance
-        \n-Frame counts can be reversed when batch editing frames (useful for prewind cameras)
-        \n-If the frames activity is being resumed, the user does not need to unlock the device with authentication
-        \n-Replaced deprecated API calls
-        \n-Bug fixes
-        \n-Migrated large portions of source code from Java to Kotlin
-        \n\nv1.14.1 2020-04-25:
-        \n-Rolls can be marked as unloaded and developed with date and time
-        \n-Reserved characters are now escaped appropriately when exporting a csv file
-        \n-When editing a frame\'s location, the marker can be moved to the current location with a press of a button
-        \n-Film stocks can be filtered based on their type or developing process
-        \n-Bug fix: Filter and Location data are now separated with a comma in cvs files
-        \n-Bug fix: Flash and LightSource tags are now written using text values instead of integers
-        \n\nv1.14.0 2020-01-23:
-        \n-Added flash used and light source properties to frames
-        \n-Added film stock property to rolls and a database of preadded film stocks
-        \n-Rolls can be batch edited
-        \n-Improved roll UI element presentation
-        \n-Visible rolls can be filtered when displaying all rolls on map
-        \n-Minimum supported Android version raised from 4.0.3 (Ice Cream Sandwich) to 5.0 (Lollipop)
-        \n-Replaced deprecated API calls and improved compatibility with Android 10 (Q)
-        \n\nv1.13.1 2019-10-12:
-        \n-Updated deprecated location API calls
-        \n-Targeting Android 10 (Q)
-        \n-Migrated from Android Support Library to AndroidX
-        \n-Data structure classes migrated from Java to Kotlin
-        \n\nv1.13.0 2018-10-21:
-        \n-Database overhaul: added foreign key references and removed some not-null constraints
-        \n-Frames can have multiple filters
-        \n-Rolls can be added without specifying a camera
-        \n-Fixed deprecated Google Maps Geocode API calls
-        \n\nv1.12.0 2018-07-16:
-        \n-Bug fixes
-        \n-UI improvements
-        \n-Frame\'s aperture value can now be manually overridden for custom aperture values (e.g. f/0.95 and f/1.7)
-        \n-Exposure compensation increments are now camera specific (third stop or full stop)
-        \n\nv1.11.0 2018-04-08:
-        \n-You can now add a complementary picture to a frame using the phone\'s camera or the gallery application. Pictures are saved in a compressed format (max 1024px on longest side) and can be exported/imported in the app\'s settings. Individual pictures can also be added to the gallery application in the frame edit window.
-        \n-Bug fixes
-        \n\nv1.10.1 2018-03-20:
-        \n-UI improvements
-        \n-Fixed bug which prevented from batch editing frames\' locations.
-        \n-Fixed bug which caused app to crash on pre L devices when batch editing frame counts upwards.
-        \n\nv1.10.0 2018-03-17:
-        \n-Select multiple frames or rolls by long pressing on a frame or roll.
-        \n-Batch edit frames by selecting multiple frames and then pressing the edit icon. Batch edit options so far are frame count and location.
-        \n-UI improvements
-        \n-Performance improvements
-        \n-Bug fixes
-        \n\nv1.9.5 2018-02-18:
-        \n-Added ability to archive film rolls by long pressing on rolls and marking them as archived (or active to return them to an active state). Visible rolls can be filtered in the film roll view by pressing on the filter icon (only active/archived rolls or all rolls).
-        \n-Dialog prompting to go to settings to enable GPS is only shown, if location updates are enabled in the app\'s settings.
-        \n\nv1.9.4 2017-11-18:
-        \n-In ExifTool commands, the frame count is now preceded by *_ to ensure, that only correct frames are being updated by ExifTool. Make sure you use underscore as the delimiter before the frame count in your filenames.
-        \n-Ensured compatibility with Android O.
-        \n-Moved the aperture and shutter speed properties higher up in the frame edit dialog because these properties are changed frequently.
-        \n-Added option to app\'s settings to ignore minor errors and warnings when writing EXIF information with ExifTool.
-        \n\nv1.9.3 2017-05-15:
-        \n-Focal length is now selected using a seek bar instead of a scroll wheel
-        \n\nv1.9.2 2017-05-01:
-        \n-Bug fix: \'Show on map\' caused app to crash on some phones
-        \n\nv1.9.1 2017-04-30:
-        \n-Bug fix: formatted address is now added to a frame automatically
-        \n\nv1.9.0 2017-04-30:
-        \n-Frame can now have a formatted address. If no address is found, coordinates are displayed instead.
-        \n-Support for diacritics in ExifTool commands
-        \n-Map type (normal, satellite etc.) can be changed whenever map is shown
-        \n\nv1.8.1 2017-04-20:
-        \n-Bug fixes
-        \n\nv1.8.0 2017-04-18:
-        \n-Bug fixes
-        \n-UI updates
-        \n-Frames can be edited from the map
-        \n-Map displays more information about frames
-        \n\nv1.7.3 2017-04-14:
-        \n-Bug fixes
-        \n-Added a dark theme option
-        \n-Added new tags:
-        \n\t\t\t-ImageDescription
-        \n\t\t\t-DateTimeOriginal
-        \n\nv1.7.2 2017-03-30:
-        \n-Fixed a bug which rejected valid database imports
-        \n\nv1.7.1 2017-03-27:
-        \n-No app relaunch needed after database import
-        \n-Bug fixes
-        \n\nv1.7.0 2017-03-25:
-        \n-Bug fixes
-        \n-Special characters are now allowed when entering text anywhere in the app.
-        \n-Filters can now be added to the database and frame\'s information.
-        \n-Shutter speed and aperture increment are now camera and lens specific respectively instead of global settings.
-        \n-Lenses now have an aperture range, focal length range and aperture increment setting.
-        \n-Cameras now have a shutter speed range and a shutter speed increment setting.
-        \n-Rolls now have ISO, push/pull and format attributes.
-        \n-Frames now have focal length, exposure comp, no. of exposures and filter attributes.
-        \n-The user can now export and import the entire database as a .db file. This is useful when you want to transfer all your data to a new phone for example.
-        \n-Changes to ExifTool commands: file names can now have a prefix before the frame number and the user can now choose in the settings which file ending should be used.
-        \n\nv1.6.0 2016-10-13:
-        \n-The app now requires write permissions to the phone\'s external storage (see third bullet point)
-        \n-The app can now share two text files when exporting a roll\'s data: one contains the data in csv format and the other contains the ExifTool commands. The user can choose which files to export in the app\'s settings
-        \n-Added the possibility to export the csv file and/or ExifTool commands using an inbuilt folder browser (Export files to storage). This feature requires write permissions to the phone\'s external storage.
-        \n-Location info is added to a frame only if the user has enabled location updating in the app\'s settings
-        \n-Added a help/quick guide to the app to set up Exif Notes to work with ExifTool
-        \n-Added version history to the About dialog
-        \n\nv1.5.1 2016-09-13:
-        \n-Fixed bug: the app no longer crashes when picking a location for a frame when the location is empty and the device is rotated
-        \n\nv1.5.0 2016-08-17:
-        \n-Added sorting functionality to both the rolls list and frames list
-        \n\nv1.4.1 2016-08-14:
-        \n-Fixed bug: the keyboard no longer blocks the Notes field when editing a roll\'s or frame\'s information
-        \n\nv1.4 2016-05-30:
-        \n-Fixed broken ExifTool command export. However, exporting a .csv is currently disabled
-        \n\nv1.3 2016-05-18:
-        \n-Bug fixes
-        \n\nv1.2 2016-05-18:
-        \n-UI improvements
-        \n-Ability to export frames as a .csv file
-        \n-Ability to add cameras and lenses when adding new rolls and frames
-        \n-Performance improvements
-        \n-Bug fixes
-        \n\nv1.1 2016-03-20 (beta):
-        \n-ExifTool command creation
-        \n-Camera and lens now contain make and model
-        \n-Minor improvements
-        \n\nv1.0 2016-03-13 (beta):
-        \n-First published version
+    <string name="VersionHistoryStatement"><b>v1.24.0 2027-01-01:</b>
+        \n\nNew features
+        \n\n\u2022 Record lens accessories such as teleconverters and focal reducers with their optical factors
+        \n\u2022 Improve exported metadata with 35 mm-equivalent focal lengths, fractional focal lengths, normalized exposure values, and artist and copyright fields in JSON
+        \n\u2022 Store lens and filter thread sizes and match compatible gear by size
+        \n\u2022 Look up frame time zones from locations, set or clear them manually, and sort frames by time with UTC offsets
+        \n\u2022 Export and share a roll as a ZIP with its JSON data and complementary photos
+        \n\u2022 Insert frames before or after an existing frame, with timestamps estimated from neighboring frames
+        \n\u2022 Distinguish cameras and lenses with the same name by serial number in Gear and selection lists
+        \n\nBug fixes
+        \n\n\u2022 Restore frame drafts and map state after Android stops the app during photo capture
+        \n\u2022 Validate and upgrade database backups before restoring them, and explain why an import failed
+        \n\u2022 Show favorite and archive actions that apply to the selected rolls and fix roll list refreshes
+        \n\u2022 Fix complementary photo exports for large libraries and keep shared exports available after an app restart
+        \n\n<b>v1.23.0 2026-08-22:</b>
+        \n\u2022 Targeting Android 17
+        \n\n<b>v1.22.2 2025-09-27:</b>
+        \n\u2022 Bug fixes
+        \n\n<b>v1.22.1 2025-07-30:</b>
+        \n\u2022 Library updates
+        \n\u2022 Targeting Android 15
+        \n\u2022 Bug fixes
+        \n\n<b>v1.22.0 2024-10-05:</b>
+        \n\u2022 Complete UI/application layer rewrite
+        \n\u2022 Migrated from Views/XML to Jetpack Compose
+        \n\n<b>v1.21.0 2024-02-24:</b>
+        \n\u2022 Mark roll as favorite
+        \n\u2022 Categorize rolls with labels
+        \n\u2022 Library updates
+        \n\u2022 Code and project refactoring
+        \n\n<b>v1.20.2 2024-01-01:</b>
+        \n\u2022 Bug fixes
+        \n\u2022 Library updates
+        \n\n<b>v1.20.1 2023-10-14:</b>
+        \n\u2022 Bug fixes
+        \n\u2022 Themed app icon support
+        \n\u2022 Library and SDK updates
+        \n\u2022 Targeting Android 14
+        \n\n<b>v1.20.0 2023-03-17:</b>
+        \n\u2022 Implemented JetPack Navigation component
+        \n\u2022 Some landscape and tablet specific layout resources
+        \n\u2022 Search result autocomplete suggestions when editing a frame\'s location (Google Places API)
+        \n\u2022 Other minor UI changes
+        \n\u2022 Bug fixes
+        \n\u2022 Code refactoring
+        \n\n<b>v1.19.0 2023-03-03:</b>
+        \n\u2022 Rolls can be exported/shared in JSON format
+        \n\u2022 Custom aperture values can be added to lenses
+        \n\u2022 Frames can have custom shutter speed values
+        \n\u2022 Cameras have a default film format
+        \n\u2022 Negative frame counts are available when editing frames (starting from -3)
+        \n\u2022 Exported files are selected during export and not in settings
+        \n\u2022 Other small improvements
+        \n\u2022 Code refactoring
+        \n\n<b>v1.18.5 2023-02-19:</b>
+        \n\u2022 Bug fixes
+        \n\n<b>v1.18.4 2023-02-12:</b>
+        \n\u2022 Bug fixes
+        \n\u2022 Minor UX enhancements
+        \n\n<b>v1.18.3 2023-01-22:</b>
+        \n\u2022 Bug fixes
+        \n\u2022 Library updates
+        \n\n<b>v1.18.2 2023-01-20:</b>
+        \n\u2022 Decreased UI text, padding and margin sizes
+        \n\n<b>v1.18.1 2023-01-15:</b>
+        \n\u2022 Bug fixes
+        \n\u2022 Added link to GitHub repository to About dialog
+        \n\n<b>v1.18.0 2023-01-02:</b>
+        \n\u2022 Major code refactoring
+        \n\u2022 Material 3 theming
+        \n\u2022 Updated app icon
+        \n\u2022 Library and build tool updates
+        \n\u2022 Replaced deprecated methods
+        \n\n<b>v1.17.1 2022-07-21:</b>
+        \n\u2022 Library and build tool upgrades
+        \n\u2022 Replaced deprecated classes and methods
+        \n\u2022 Included comprehensive open source license notices for used dependencies
+        \n\u2022 Released source code under the GNU General Public License (GPLv3)
+        \n\n<b>v1.17.0 2022-01-06:</b>
+        \n\u2022 Fixed lens cameras: you can now add/edit fixed-lens cameras in gear settings. When adding frames with a camera that has a fixed-lens, you cannot select a lens in the frame\'s properties. The lens settings from the camera will be applied when adding new frames or editing existing frames. Filters can be linked to fixed-lens cameras in the gear settings.
+        \n\u2022 Replaced deprecated API/method calls, code refactoring
+        \n\u2022 Library updates
+        \n\n<b>v1.16.1 2021-04-29:</b>
+        \n\u2022 Fixes a bug which caused B (bulb) to be incorrectly preselected as the shutter speed value for new frames if previous frame\'s shutter speed value was empty
+        \n\n<b>v1.16.0 2021-04-11:</b>
+        \n\u2022 Replaced deprecated AsyncTasks with Kotlin coroutines
+        \n\u2022 New frame batch edit options
+        \n\u2022 Frames can be copied
+        \n\u2022 Library and dependency updates
+        \n\u2022 Code refactoring
+        \n\n<b>v1.15.0 2020-12-24:</b>
+        \n\u2022 Migrated all Java source code to Kotlin
+        \n\u2022 General code refactoring
+        \n\u2022 Enabled links in About and Help dialog
+        \n\u2022 Roll status is displayed in the list of rolls (loaded/unloaded/developed)
+        \n\u2022 UI improvements
+        \n\u2022 Moved the about and help dialogs from the overflow menu to settings
+        \n\n<b>v1.14.2 2020-06-09:</b>
+        \n\u2022 Changed date and time format from yyyy-M-d H:m to yyyy-MM-dd HH:mm for a prettier appearance
+        \n\u2022 Frame counts can be reversed when batch editing frames (useful for prewind cameras)
+        \n\u2022 If the frames activity is being resumed, the user does not need to unlock the device with authentication
+        \n\u2022 Replaced deprecated API calls
+        \n\u2022 Bug fixes
+        \n\u2022 Migrated large portions of source code from Java to Kotlin
+        \n\n<b>v1.14.1 2020-04-25:</b>
+        \n\u2022 Rolls can be marked as unloaded and developed with date and time
+        \n\u2022 Reserved characters are now escaped appropriately when exporting a csv file
+        \n\u2022 When editing a frame\'s location, the marker can be moved to the current location with a press of a button
+        \n\u2022 Film stocks can be filtered based on their type or developing process
+        \n\u2022 Bug fix: Filter and Location data are now separated with a comma in cvs files
+        \n\u2022 Bug fix: Flash and LightSource tags are now written using text values instead of integers
+        \n\n<b>v1.14.0 2020-01-23:</b>
+        \n\u2022 Added flash used and light source properties to frames
+        \n\u2022 Added film stock property to rolls and a database of preadded film stocks
+        \n\u2022 Rolls can be batch edited
+        \n\u2022 Improved roll UI element presentation
+        \n\u2022 Visible rolls can be filtered when displaying all rolls on map
+        \n\u2022 Minimum supported Android version raised from 4.0.3 (Ice Cream Sandwich) to 5.0 (Lollipop)
+        \n\u2022 Replaced deprecated API calls and improved compatibility with Android 10 (Q)
+        \n\n<b>v1.13.1 2019-10-12:</b>
+        \n\u2022 Updated deprecated location API calls
+        \n\u2022 Targeting Android 10 (Q)
+        \n\u2022 Migrated from Android Support Library to AndroidX
+        \n\u2022 Data structure classes migrated from Java to Kotlin
+        \n\n<b>v1.13.0 2018-10-21:</b>
+        \n\u2022 Database overhaul: added foreign key references and removed some not-null constraints
+        \n\u2022 Frames can have multiple filters
+        \n\u2022 Rolls can be added without specifying a camera
+        \n\u2022 Fixed deprecated Google Maps Geocode API calls
+        \n\n<b>v1.12.0 2018-07-16:</b>
+        \n\u2022 Bug fixes
+        \n\u2022 UI improvements
+        \n\u2022 Frame\'s aperture value can now be manually overridden for custom aperture values (e.g. f/0.95 and f/1.7)
+        \n\u2022 Exposure compensation increments are now camera specific (third stop or full stop)
+        \n\n<b>v1.11.0 2018-04-08:</b>
+        \n\u2022 You can now add a complementary picture to a frame using the phone\'s camera or the gallery application. Pictures are saved in a compressed format (max 1024px on longest side) and can be exported/imported in the app\'s settings. Individual pictures can also be added to the gallery application in the frame edit window.
+        \n\u2022 Bug fixes
+        \n\n<b>v1.10.1 2018-03-20:</b>
+        \n\u2022 UI improvements
+        \n\u2022 Fixed bug which prevented from batch editing frames\' locations.
+        \n\u2022 Fixed bug which caused app to crash on pre L devices when batch editing frame counts upwards.
+        \n\n<b>v1.10.0 2018-03-17:</b>
+        \n\u2022 Select multiple frames or rolls by long pressing on a frame or roll.
+        \n\u2022 Batch edit frames by selecting multiple frames and then pressing the edit icon. Batch edit options so far are frame count and location.
+        \n\u2022 UI improvements
+        \n\u2022 Performance improvements
+        \n\u2022 Bug fixes
+        \n\n<b>v1.9.5 2018-02-18:</b>
+        \n\u2022 Added ability to archive film rolls by long pressing on rolls and marking them as archived (or active to return them to an active state). Visible rolls can be filtered in the film roll view by pressing on the filter icon (only active/archived rolls or all rolls).
+        \n\u2022 Dialog prompting to go to settings to enable GPS is only shown, if location updates are enabled in the app\'s settings.
+        \n\n<b>v1.9.4 2017-11-18:</b>
+        \n\u2022 In ExifTool commands, the frame count is now preceded by *_ to ensure, that only correct frames are being updated by ExifTool. Make sure you use underscore as the delimiter before the frame count in your filenames.
+        \n\u2022 Ensured compatibility with Android O.
+        \n\u2022 Moved the aperture and shutter speed properties higher up in the frame edit dialog because these properties are changed frequently.
+        \n\u2022 Added option to app\'s settings to ignore minor errors and warnings when writing EXIF information with ExifTool.
+        \n\n<b>v1.9.3 2017-05-15:</b>
+        \n\u2022 Focal length is now selected using a seek bar instead of a scroll wheel
+        \n\n<b>v1.9.2 2017-05-01:</b>
+        \n\u2022 Bug fix: \'Show on map\' caused app to crash on some phones
+        \n\n<b>v1.9.1 2017-04-30:</b>
+        \n\u2022 Bug fix: formatted address is now added to a frame automatically
+        \n\n<b>v1.9.0 2017-04-30:</b>
+        \n\u2022 Frame can now have a formatted address. If no address is found, coordinates are displayed instead.
+        \n\u2022 Support for diacritics in ExifTool commands
+        \n\u2022 Map type (normal, satellite etc.) can be changed whenever map is shown
+        \n\n<b>v1.8.1 2017-04-20:</b>
+        \n\u2022 Bug fixes
+        \n\n<b>v1.8.0 2017-04-18:</b>
+        \n\u2022 Bug fixes
+        \n\u2022 UI updates
+        \n\u2022 Frames can be edited from the map
+        \n\u2022 Map displays more information about frames
+        \n\n<b>v1.7.3 2017-04-14:</b>
+        \n\u2022 Bug fixes
+        \n\u2022 Added a dark theme option
+        \n\u2022 Added new tags:
+        \n\t\t\t\u2022 ImageDescription
+        \n\t\t\t\u2022 DateTimeOriginal
+        \n\n<b>v1.7.2 2017-03-30:</b>
+        \n\u2022 Fixed a bug which rejected valid database imports
+        \n\n<b>v1.7.1 2017-03-27:</b>
+        \n\u2022 No app relaunch needed after database import
+        \n\u2022 Bug fixes
+        \n\n<b>v1.7.0 2017-03-25:</b>
+        \n\u2022 Bug fixes
+        \n\u2022 Special characters are now allowed when entering text anywhere in the app.
+        \n\u2022 Filters can now be added to the database and frame\'s information.
+        \n\u2022 Shutter speed and aperture increment are now camera and lens specific respectively instead of global settings.
+        \n\u2022 Lenses now have an aperture range, focal length range and aperture increment setting.
+        \n\u2022 Cameras now have a shutter speed range and a shutter speed increment setting.
+        \n\u2022 Rolls now have ISO, push/pull and format attributes.
+        \n\u2022 Frames now have focal length, exposure comp, no. of exposures and filter attributes.
+        \n\u2022 The user can now export and import the entire database as a .db file. This is useful when you want to transfer all your data to a new phone for example.
+        \n\u2022 Changes to ExifTool commands: file names can now have a prefix before the frame number and the user can now choose in the settings which file ending should be used.
+        \n\n<b>v1.6.0 2016-10-13:</b>
+        \n\u2022 The app now requires write permissions to the phone\'s external storage (see third bullet point)
+        \n\u2022 The app can now share two text files when exporting a roll\'s data: one contains the data in csv format and the other contains the ExifTool commands. The user can choose which files to export in the app\'s settings
+        \n\u2022 Added the possibility to export the csv file and/or ExifTool commands using an inbuilt folder browser (Export files to storage). This feature requires write permissions to the phone\'s external storage.
+        \n\u2022 Location info is added to a frame only if the user has enabled location updating in the app\'s settings
+        \n\u2022 Added a help/quick guide to the app to set up Exif Notes to work with ExifTool
+        \n\u2022 Added version history to the About dialog
+        \n\n<b>v1.5.1 2016-09-13:</b>
+        \n\u2022 Fixed bug: the app no longer crashes when picking a location for a frame when the location is empty and the device is rotated
+        \n\n<b>v1.5.0 2016-08-17:</b>
+        \n\u2022 Added sorting functionality to both the rolls list and frames list
+        \n\n<b>v1.4.1 2016-08-14:</b>
+        \n\u2022 Fixed bug: the keyboard no longer blocks the Notes field when editing a roll\'s or frame\'s information
+        \n\n<b>v1.4 2016-05-30:</b>
+        \n\u2022 Fixed broken ExifTool command export. However, exporting a .csv is currently disabled
+        \n\n<b>v1.3 2016-05-18:</b>
+        \n\u2022 Bug fixes
+        \n\n<b>v1.2 2016-05-18:</b>
+        \n\u2022 UI improvements
+        \n\u2022 Ability to export frames as a .csv file
+        \n\u2022 Ability to add cameras and lenses when adding new rolls and frames
+        \n\u2022 Performance improvements
+        \n\u2022 Bug fixes
+        \n\n<b>v1.1 2016-03-20 (beta):</b>
+        \n\u2022 ExifTool command creation
+        \n\u2022 Camera and lens now contain make and model
+        \n\u2022 Minor improvements
+        \n\n<b>v1.0 2016-03-13 (beta):</b>
+        \n\u2022 First published version
     </string>
     <string name="VisibleRolls">Visible rolls</string>
     <string name="Yes">Yes</string>
