@@ -57,6 +57,7 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -113,6 +114,7 @@ fun SettingsScreen(
     val fileEnding = settingsViewModel.fileEnding.collectAsState()
     val ignoreWarnings = settingsViewModel.ignoreWarnings.collectAsState()
     val databaseImportState by settingsViewModel.databaseImportState.collectAsState()
+    val picturesExportMessage by settingsViewModel.picturesExportMessage.collectAsState()
     val theme = themeViewModel.theme.collectAsState()
     val scope = rememberCoroutineScope()
 
@@ -134,6 +136,8 @@ fun SettingsScreen(
         theme = theme.value,
         onThemeSet = themeViewModel::setTheme,
         onPicturesExportRequested = settingsViewModel::exportComplementaryPictures,
+        picturesExportMessage = picturesExportMessage,
+        onPicturesExportMessageShown = settingsViewModel::acknowledgePicturesExport,
         onPicturesImportRequested = settingsViewModel::importComplementaryPictures,
         onDatabaseExportRequested = { uri, callback ->
             scope.launch {
@@ -179,6 +183,8 @@ private fun SettingsListPreview() {
         theme = Theme.Auto,
         onThemeSet = {},
         onPicturesExportRequested = {},
+        picturesExportMessage = null,
+        onPicturesExportMessageShown = {},
         onPicturesImportRequested = {},
         onDatabaseExportRequested = { _, _ -> },
         databaseImportState = DatabaseImportState.Idle,
@@ -211,6 +217,8 @@ private fun SettingsList(
     theme: Theme,
     onThemeSet: (Theme) -> Unit,
     onPicturesExportRequested: (Uri) -> Unit,
+    picturesExportMessage: PicturesExportMessage?,
+    onPicturesExportMessageShown: (PicturesExportMessage) -> Unit,
     onPicturesImportRequested: (Uri) -> Unit,
     onDatabaseExportRequested: (Uri, DatabaseExportCallback) -> Unit,
     databaseImportState: DatabaseImportState,
@@ -239,6 +247,15 @@ private fun SettingsList(
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(picturesExportMessage) {
+        val message = picturesExportMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(
+            message = message.text,
+            withDismissAction = true,
+            duration = SnackbarDuration.Long
+        )
+        onPicturesExportMessageShown(message)
+    }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -357,7 +374,7 @@ private fun SettingsList(
             }
             SettingsHeader(stringResource(R.string.ComplementaryPictures))
 
-            val exportingPicturesText = stringResource(R.string.StartedExportingComplementaryPictures)
+            val exportQueuedText = stringResource(R.string.StartedExportingComplementaryPictures)
             val createPicturesExportFile = rememberLauncherForActivityResult(
                 CreatePicturesExportFile()
             ) { resultUri ->
@@ -365,7 +382,7 @@ private fun SettingsList(
                     return@rememberLauncherForActivityResult
                 }
                 onPicturesExportRequested(resultUri)
-                scope.launch { snackbarHostState.showSnackbar(exportingPicturesText) }
+                scope.launch { snackbarHostState.showSnackbar(exportQueuedText) }
             }
             SettingsItem(
                 title = stringResource(R.string.ExportComplementaryPicturesTitle),

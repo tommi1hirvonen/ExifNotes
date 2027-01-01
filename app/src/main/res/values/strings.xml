@@ -339,6 +339,14 @@
     <string name="NotificationComplementaryPicturesExportFailTitle">Export failed</string>
     <string name="NotificationComplementaryPicturesExportSuccessMessage">Pictures exported successfully</string>
     <string name="NotificationComplementaryPicturesExportSuccessTitle">Complementary pictures exported</string>
+    <string name="PicturesExportNothingTitle">Nothing to export</string>
+    <string name="PicturesExportNothingMessage">The database has no complementary pictures to back up.</string>
+    <string name="PicturesExportCompleteMessage">Backed up all complementary pictures (%1$d).</string>
+    <string name="PicturesExportIncompleteTitle">Incomplete picture backup</string>
+    <string name="PicturesExportIncompleteMessage">Incomplete backup. Pictures backed up: %1$d. Missing files: %2$d.</string>
+    <string name="PicturesExportAllMissingMessage">No backup created. All referenced picture files are missing (%1$d).</string>
+    <string name="PicturesExportFailedMessage">Picture backup failed. Check the destination for an empty or incomplete file.</string>
+    <string name="PicturesExportCancelledMessage">Picture export cancelled. Check the destination for an empty or incomplete file.</string>
     <string name="NotificationComplementaryPicturesExportTitle">Exporting complementary pictures</string>
     <string name="NotificationComplementaryPicturesImportName">Complementary Pictures Import</string>
     <string name="NotificationComplementaryPicturesImportDescription">Progress notification for complementary pictures import</string>
@@ -414,7 +422,7 @@
     <string name="SortBy">Sort by</string>
     <string name="SortFilmStocksBy">Sort film stocks by</string>
     <string name="SortRollsBy">Sort rolls by</string>
-    <string name="StartedExportingComplementaryPictures">Started exporting complementary pictures. Check notifications for progress.</string>
+    <string name="StartedExportingComplementaryPictures">Complementary picture export queued.</string>
     <string name="StartedImportingComplementaryPictures">Started importing complementary pictures. Check notifications for progress.</string>
     <string name="Sunny">Sunny</string>
     <string name="SystemDefault">System default</string>

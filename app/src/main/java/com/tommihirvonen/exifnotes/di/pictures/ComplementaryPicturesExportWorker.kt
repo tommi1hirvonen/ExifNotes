@@ -26,16 +26,22 @@ import android.content.Context
 import android.content.Context.NOTIFICATION_SERVICE
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.database.sqlite.SQLiteException
+import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.data.repositories.FrameRepository
 import dagger.hilt.EntryPoint
@@ -43,18 +49,35 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.io.*
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.coroutines.CoroutineContext
 
-class ComplementaryPicturesExportWorker(
+class ComplementaryPicturesExportWorker internal constructor(
     private val context: Context,
-    parameters: WorkerParameters
+    parameters: WorkerParameters,
+    private val readFilenames: () -> List<String>
 ) : CoroutineWorker(context, parameters) {
+
+    // WorkManager's default WorkerFactory calls this constructor by reflection.
+    @Suppress("unused")
+    constructor(context: Context, parameters: WorkerParameters) : this(context, parameters, {
+        EntryPointAccessors
+            .fromApplication(context.applicationContext, ExportWorkerEntryPoint::class.java)
+            .frameRepository()
+            .complementaryPictureFilenames
+    })
 
     companion object {
         const val TARGET_URI = "TARGET_URI"
+        private const val LOG_TAG = "PicturesExportWorker"
     }
 
     @EntryPoint
@@ -63,15 +86,12 @@ class ComplementaryPicturesExportWorker(
         fun frameRepository(): FrameRepository
     }
 
-    private val complementaryPicturesDirectoryProvider =
-        ComplementaryPicturesDirectoryProvider(context)
-
     private val notificationManager =
         context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
 
     private val channelId = "exif_notes_complementary_pictures_export"
 
-    private val progressNotificationId = 0
+    private val progressNotificationId = 2
     private val resultNotificationId = 1
 
     private var progress = 0
@@ -108,77 +128,123 @@ class ComplementaryPicturesExportWorker(
     }
 
     override suspend fun doWork(): Result {
-        if (runAttemptCount > 0) {
-            return Result.failure()
+        val targetUri = inputData.getString(TARGET_URI)?.toUri()
+        val outcome = try {
+            if (targetUri == null || runAttemptCount > 0) {
+                PicturesExportOutcome(PicturesExportStatus.FAILED)
+            } else {
+                exportPictures(targetUri)
+            }
+        } catch (e: IOException) {
+            exportFailure(e)
+        } catch (e: SecurityException) {
+            exportFailure(e)
+        } catch (e: SQLiteException) {
+            exportFailure(e)
+        }
+        currentCoroutineContext().ensureActive()
+
+        if (!outcome.hasArchive && targetUri != null && runAttemptCount == 0) {
+            withContext(Dispatchers.IO) { deleteUnusedDestination(targetUri) }
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            try {
+                NotificationManagerCompat.from(applicationContext)
+                    .notify(resultNotificationId, createResultNotification(outcome))
+            } catch (e: SecurityException) {
+                Log.w(LOG_TAG, "Could not post export result", e)
+            }
         }
 
-        val targetUri = inputData.getString(TARGET_URI)?.toUri()
-            ?: return Result.failure()
-        val frameRepository = EntryPointAccessors
-            .fromApplication(applicationContext, ExportWorkerEntryPoint::class.java)
-            .frameRepository()
-        val complementaryPictureFilenames = frameRepository.complementaryPictureFilenames.toSet()
-        val picturesDirectory = complementaryPicturesDirectoryProvider.directory
-            ?: return Result.failure()
-        val filenameFilter = FilenameFilter { _: File?, s: String? ->
-            s in complementaryPictureFilenames
+        val outputData = outcome.toData()
+        return when (outcome.status) {
+            PicturesExportStatus.ALL_MISSING, PicturesExportStatus.FAILED -> Result.failure(outputData)
+            else -> Result.success(outputData)
         }
-        val pictureFiles = picturesDirectory.listFiles(filenameFilter)
-        if (pictureFiles.isNullOrEmpty()) {
-            return Result.success()
+    }
+
+    private fun exportFailure(exception: Exception): PicturesExportOutcome {
+        Log.w(LOG_TAG, "Could not export complementary pictures", exception)
+        return PicturesExportOutcome(PicturesExportStatus.FAILED)
+    }
+
+    private suspend fun exportPictures(targetUri: Uri): PicturesExportOutcome = withContext(Dispatchers.IO) {
+        val filenames = readFilenames().toSet()
+        if (filenames.isEmpty()) {
+            return@withContext PicturesExportOutcome(PicturesExportStatus.NOTHING_TO_EXPORT)
+        }
+
+        val picturesDirectory = ComplementaryPicturesDirectoryProvider(context).directory
+            ?: throw IOException("Pictures directory is unavailable")
+        val pictureFiles = picturesDirectory.listFiles { _, name -> name in filenames }
+            ?: throw IOException("Could not list the pictures directory")
+        val missing = filenames.size - pictureFiles.size
+        if (pictureFiles.isEmpty()) {
+            return@withContext PicturesExportOutcome(PicturesExportStatus.ALL_MISSING, missing = missing)
         }
 
         total = pictureFiles.size
         setForeground(getForegroundInfo())
 
-        val (result, succeeded) = withContext(Dispatchers.IO) {
-            val tempFile = File.createTempFile("complementary_pictures", ".zip",
-                applicationContext.externalCacheDir)
-            val tempOutputStream = FileOutputStream(tempFile)
-            ZipOutputStream(tempOutputStream).use { outputStream ->
+        val exportContext = currentCoroutineContext()
+        val cacheDirectory = applicationContext.externalCacheDir ?: applicationContext.cacheDir
+        val tempFile = File.createTempFile("complementary_pictures", ".zip", cacheDirectory)
+        try {
+            ZipOutputStream(tempFile.outputStream().buffered()).use { output ->
                 pictureFiles.forEachIndexed { index, file ->
-                    if (isStopped) {
-                        return@withContext Result.success() to true
-                    }
-                    BufferedInputStream(FileInputStream(file)).use { inputStream ->
-                        val entry = ZipEntry(file.name)
-                        outputStream.putNextEntry(entry)
-                        inputStream.copyTo(outputStream)
+                    if (!file.isFile) throw IOException("Referenced picture is not a regular file")
+                    file.inputStream().buffered().use { input ->
+                        output.putNextEntry(ZipEntry(file.name))
+                        copyWhileActive(input, output, exportContext)
+                        output.closeEntry()
                     }
                     progress = index + 1
                     setForeground(getForegroundInfo())
                 }
             }
 
-            val targetOutputStream = applicationContext.contentResolver.openOutputStream(targetUri)
-
-            val tempInputStream = FileInputStream(tempFile)
-            tempInputStream.copyTo(targetOutputStream!!)
-            tempInputStream.close()
-            targetOutputStream.close()
-            return@withContext Result.success() to true
-        }
-
-        with(NotificationManagerCompat.from(applicationContext)) {
-            val notification = createResultNotification(succeeded)
-            if (ActivityCompat.checkSelfPermission(context,
-                    Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                return@with
+            exportContext.ensureActive()
+            val output = applicationContext.contentResolver.openOutputStream(targetUri, "wt")
+                ?: throw IOException("Could not open the export destination")
+            output.use { destination ->
+                tempFile.inputStream().use { input -> copyWhileActive(input, destination, exportContext) }
             }
-            notify(resultNotificationId, notification)
+        } finally {
+            tempFile.delete()
         }
 
-        return result
+        val status = if (missing == 0) PicturesExportStatus.COMPLETE else PicturesExportStatus.INCOMPLETE
+        PicturesExportOutcome(status, written = pictureFiles.size, missing = missing)
     }
 
-    private fun createResultNotification(success: Boolean): Notification {
-        val (title, message) = if (success) {
-            applicationContext.getString(R.string.NotificationComplementaryPicturesExportSuccessTitle) to
-                    applicationContext.getString(R.string.NotificationComplementaryPicturesExportSuccessMessage)
-        } else {
-            applicationContext.getString(R.string.NotificationComplementaryPicturesExportFailTitle) to
-                    applicationContext.getString(R.string.NotificationComplementaryPicturesExportFailMessage)
+    private fun copyWhileActive(input: InputStream, output: OutputStream, exportContext: CoroutineContext) {
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            exportContext.ensureActive()
+            val count = input.read(buffer)
+            if (count < 0) return
+            output.write(buffer, 0, count)
         }
+    }
+
+    private fun deleteUnusedDestination(uri: Uri) {
+        try {
+            if (DocumentsContract.isDocumentUri(context, uri)) {
+                DocumentsContract.deleteDocument(context.contentResolver, uri)
+            }
+        } catch (e: IOException) {
+            Log.w(LOG_TAG, "Could not remove unused export destination", e)
+        } catch (e: RuntimeException) {
+            Log.w(LOG_TAG, "Could not remove unused export destination", e)
+        }
+    }
+
+    private fun createResultNotification(outcome: PicturesExportOutcome): Notification {
+        val title = applicationContext.getString(outcome.status.title)
+        val message = outcome.message(applicationContext)
         // Create a Notification channel if necessary
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             createChannel()
@@ -187,6 +253,7 @@ class ComplementaryPicturesExportWorker(
             .setContentTitle(title)
             .setTicker(title)
             .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setSmallIcon(R.drawable.ic_notification_icon)
             .build()
@@ -202,5 +269,40 @@ class ComplementaryPicturesExportWorker(
         val channel = NotificationChannel(channelId, name, importance)
         channel.description = descriptionText
         notificationManager.createNotificationChannel(channel)
+    }
+}
+
+internal enum class PicturesExportStatus(val title: Int, val message: Int) {
+    NOTHING_TO_EXPORT(R.string.PicturesExportNothingTitle, R.string.PicturesExportNothingMessage),
+    COMPLETE(R.string.NotificationComplementaryPicturesExportSuccessTitle, R.string.PicturesExportCompleteMessage),
+    INCOMPLETE(R.string.PicturesExportIncompleteTitle, R.string.PicturesExportIncompleteMessage),
+    ALL_MISSING(R.string.NotificationComplementaryPicturesExportFailTitle, R.string.PicturesExportAllMissingMessage),
+    FAILED(R.string.NotificationComplementaryPicturesExportFailTitle, R.string.PicturesExportFailedMessage)
+}
+
+internal data class PicturesExportOutcome(
+    val status: PicturesExportStatus,
+    val written: Int = 0,
+    val missing: Int = 0
+) {
+    val hasArchive: Boolean
+        get() = status == PicturesExportStatus.COMPLETE || status == PicturesExportStatus.INCOMPLETE
+
+    fun message(context: Context): String = when (status) {
+        PicturesExportStatus.COMPLETE -> context.getString(status.message, written)
+        PicturesExportStatus.INCOMPLETE -> context.getString(status.message, written, missing)
+        PicturesExportStatus.ALL_MISSING -> context.getString(status.message, missing)
+        else -> context.getString(status.message)
+    }
+
+    fun toData(): Data = workDataOf("status" to status.name, "written" to written, "missing" to missing)
+
+    companion object {
+        fun fromData(data: Data): PicturesExportOutcome {
+            val name = data.getString("status")
+            val status = PicturesExportStatus.entries.firstOrNull { it.name == name }
+                ?: PicturesExportStatus.FAILED
+            return PicturesExportOutcome(status, data.getInt("written", 0), data.getInt("missing", 0))
+        }
     }
 }

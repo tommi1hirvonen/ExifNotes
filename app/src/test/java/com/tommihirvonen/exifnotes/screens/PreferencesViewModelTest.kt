@@ -14,6 +14,7 @@ import androidx.preference.PreferenceManager
 import com.google.maps.android.compose.MapType
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.screens.settings.DatabaseImportState
+import com.tommihirvonen.exifnotes.screens.settings.PicturesExportMessage
 import com.tommihirvonen.exifnotes.screens.framesmap.FramesMapViewModel
 import com.tommihirvonen.exifnotes.screens.location.LocationPickViewModel
 import com.tommihirvonen.exifnotes.screens.settings.SettingsViewModel
@@ -24,10 +25,14 @@ import com.tommihirvonen.exifnotes.core.entities.Roll
 import com.tommihirvonen.exifnotes.core.entities.RollFilterMode
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesExportWorker
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesImportWorker
+import com.tommihirvonen.exifnotes.di.pictures.PicturesExportOutcome
+import com.tommihirvonen.exifnotes.di.pictures.PicturesExportStatus
 import androidx.work.OneTimeWorkRequest
+import androidx.work.WorkInfo
 import com.tommihirvonen.exifnotes.testutil.AppDatabaseFixture
 import com.tommihirvonen.exifnotes.theme.Theme
 import com.tommihirvonen.exifnotes.theme.ThemeViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,6 +43,7 @@ import org.junit.Test
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.os.Looper
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -48,6 +54,7 @@ import java.util.UUID
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -152,6 +159,33 @@ class PreferencesViewModelTest {
         assertEquals(1, scheduler.requests.size)
         val exportData = scheduler.requests[0].workSpec.input
         assertEquals(uri.toString(), exportData.getString(ComplementaryPicturesExportWorker.TARGET_URI))
+    }
+
+    @Test
+    fun settingsShowsIncompletePictureBackupFromWorkResult() {
+        val scheduler = RecordingScheduler()
+        val viewModel = settingsViewModel(scheduler, RecordingDocuments())
+        viewModel.exportComplementaryPictures(Uri.parse("content://test/pictures"))
+        val request = scheduler.requests.single()
+        scheduler.workInfo.value = WorkInfo(
+            id = request.id,
+            state = WorkInfo.State.SUCCEEDED,
+            tags = request.tags,
+            outputData = PicturesExportOutcome(PicturesExportStatus.INCOMPLETE, written = 3, missing = 2).toData()
+        )
+
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val message = PicturesExportMessage(
+            request.id,
+            application.getString(R.string.PicturesExportIncompleteMessage, 3, 2)
+        )
+        assertEquals(message, viewModel.picturesExportMessage.value)
+
+        viewModel.acknowledgePicturesExport(message.copy(workId = UUID.randomUUID()))
+        assertEquals(message, viewModel.picturesExportMessage.value)
+        viewModel.acknowledgePicturesExport(message)
+        assertEquals(null, viewModel.picturesExportMessage.value)
     }
 
     @Test
@@ -359,7 +393,9 @@ class PreferencesViewModelTest {
 
     private class RecordingScheduler : SettingsWorkScheduler {
         val requests = mutableListOf<OneTimeWorkRequest>()
+        val workInfo = MutableStateFlow<WorkInfo?>(null)
         override fun enqueue(request: OneTimeWorkRequest) { requests += request }
+        override fun observe(id: UUID) = workInfo
     }
 
     private fun settingsViewModel(scheduler: RecordingScheduler, documents: RecordingDocuments) =

@@ -30,23 +30,29 @@ import androidx.lifecycle.viewModelScope
 import androidx.preference.PreferenceManager
 import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.data.Database
 import com.tommihirvonen.exifnotes.data.DatabaseImportPreparation
 import com.tommihirvonen.exifnotes.data.DatabaseImportResult
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesExportWorker
 import com.tommihirvonen.exifnotes.di.pictures.ComplementaryPicturesImportWorker
+import com.tommihirvonen.exifnotes.di.pictures.PicturesExportOutcome
 import com.tommihirvonen.exifnotes.util.packageInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import javax.inject.Inject
 
 internal sealed interface DatabaseImportState {
@@ -55,6 +61,8 @@ internal sealed interface DatabaseImportState {
     data object NeedsConfirmation : DatabaseImportState
     data class Finished(val message: String, val imported: Boolean = false) : DatabaseImportState
 }
+
+internal data class PicturesExportMessage(val workId: UUID, val text: String)
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -183,6 +191,10 @@ class SettingsViewModel @Inject constructor(
         _ignoreWarnings.value = value
     }
 
+    private val _picturesExportMessage = MutableStateFlow<PicturesExportMessage?>(null)
+    internal val picturesExportMessage = _picturesExportMessage.asStateFlow()
+    private var picturesExportObserver: Job? = null
+
     fun exportComplementaryPictures(destinationUri: Uri) {
         val data = Data.Builder()
             .putString(ComplementaryPicturesExportWorker.TARGET_URI, destinationUri.toString())
@@ -191,6 +203,21 @@ class SettingsViewModel @Inject constructor(
             .setInputData(data)
             .build()
         workScheduler.enqueue(request)
+        _picturesExportMessage.value = null
+        picturesExportObserver?.cancel()
+        picturesExportObserver = viewModelScope.launch {
+            val workInfo = workScheduler.observe(request.id).filterNotNull().firstOrNull { it.state.isFinished }
+                ?: return@launch
+            val message = when (workInfo.state) {
+                WorkInfo.State.CANCELLED -> context.getString(R.string.PicturesExportCancelledMessage)
+                else -> PicturesExportOutcome.fromData(workInfo.outputData).message(context)
+            }
+            _picturesExportMessage.value = PicturesExportMessage(request.id, message)
+        }
+    }
+
+    internal fun acknowledgePicturesExport(message: PicturesExportMessage) {
+        _picturesExportMessage.compareAndSet(message, null)
     }
 
     fun importComplementaryPictures(sourceUri: Uri) {
