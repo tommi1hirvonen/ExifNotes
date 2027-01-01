@@ -37,6 +37,7 @@ import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.Frame
 import com.tommihirvonen.exifnotes.core.entities.Roll
 import com.tommihirvonen.exifnotes.data.repositories.FrameRepository
+import com.tommihirvonen.exifnotes.data.repositories.RollRepository
 import com.tommihirvonen.exifnotes.screens.location.LocationPickViewModel
 import com.tommihirvonen.exifnotes.util.LoadState
 import dagger.assisted.Assisted
@@ -60,12 +61,14 @@ import androidx.core.graphics.get
 class RollsMapViewModel @AssistedInject constructor(
     @ApplicationContext context: Context,
     @Assisted private val rollStates: StateFlow<LoadState<List<Roll>>>,
-    private val frameRepository: FrameRepository
+    private val frameRepository: FrameRepository,
+    private val rollRepository: RollRepository,
+    @Assisted private val initialRollId: Long? = null
 ) : ViewModel() {
 
     @AssistedFactory
     interface Factory {
-        fun create(rollStates: StateFlow<LoadState<List<Roll>>>): RollsMapViewModel
+        fun create(rollStates: StateFlow<LoadState<List<Roll>>>, initialRollId: Long?): RollsMapViewModel
     }
 
     private val markerBitmaps = getMarkerBitmaps(context)
@@ -151,10 +154,17 @@ class RollsMapViewModel @AssistedInject constructor(
     private fun loadData() = viewModelScope.launch {
         val initialRolls = rollStates.filterIsInstance<LoadState.Success<List<Roll>>>().first().data
         val rolls = withContext(Dispatchers.IO) {
-            initialRolls.map { roll -> roll.copy(frames = frameRepository.getFrames(roll)) }
+            val mapRolls = if (initialRollId != null && initialRolls.none { it.id == initialRollId }) {
+                // The list filter can reset when Android restores the map route.
+                initialRolls + listOfNotNull(rollRepository.getRoll(initialRollId))
+            } else {
+                initialRolls
+            }
+            mapRolls.map { roll -> roll.copy(frames = frameRepository.getFrames(roll)) }
         }
         _allRolls.value = rolls
-        _selectedRolls.value = rolls.mapIndexed { index, roll ->
+        val initialSelection = if (initialRollId == null) rolls else rolls.filter { it.id == initialRollId }
+        _selectedRolls.value = initialSelection.mapIndexed { index, roll ->
             val i = index % markerBitmaps.size
             roll to markerBitmaps[i]
         }

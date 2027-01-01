@@ -95,7 +95,8 @@ fun App(onFinish: () -> Unit) {
                     onNavigateToRoll = { roll ->
                         navController.navigate(route = Frames(roll.id))
                     },
-                    onNavigateToMap = { navController.navigate(route = RollsMap) },
+                    onNavigateToMap = { navController.navigate(route = RollsMap()) },
+                    onNavigateToRollMap = { roll -> navController.navigate(route = RollsMap(roll.id)) },
                     onNavigateToGear = { navController.navigate(route = Gear) },
                     onNavigateToLabels = { navController.navigate(route = Labels) },
                     onNavigateToSettings = { navController.navigate(route = Settings) }
@@ -494,7 +495,8 @@ private fun rollsMapViewModel(
     mainViewModel: MainViewModel
 ): RollsMapViewModel =
     hiltViewModel(entry) { factory: RollsMapViewModel.Factory ->
-        factory.create(mainViewModel.rolls)
+        val initialRollId = entry.toRoute<RollsMap>().initialRollId.takeIf { it != -1L }
+        factory.create(mainViewModel.rolls, initialRollId)
     }
 
 @Serializable
@@ -533,7 +535,7 @@ private object LocationPick
 private object FramesMap
 
 @Serializable
-private object RollsMap
+private data class RollsMap(val initialRollId: Long = -1)
 
 @Serializable
 private data class RollsMapFrameEdit(val rollId: Long, val frameId: Long)

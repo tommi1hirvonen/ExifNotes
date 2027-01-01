@@ -24,7 +24,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -68,7 +70,8 @@ class MainContentTest {
         onArchive: () -> Unit = {},
         onUnarchive: () -> Unit = {},
         onFavorite: () -> Unit = {},
-        onUnfavorite: () -> Unit = {}
+        onUnfavorite: () -> Unit = {},
+        onRollAction: ((Roll, RollAction) -> Unit)? = null
     ) {
         composeTestRule.setContent {
             MaterialTheme {
@@ -89,6 +92,7 @@ class MainContentTest {
                     onRollSortModeSet = {},
                     onFabClick = {},
                     onRollClick = onRollClick,
+                    onRollAction = onRollAction,
                     toggleRollSelection = {},
                     toggleRollSelectionAll = {},
                     toggleRollSelectionNone = {},
@@ -177,6 +181,29 @@ class MainContentTest {
     }
 
     @Test
+    fun rollOverflowUsesTheTappedRollsStateAndDispatchesItsAction() {
+        val active = Roll(id = 1, name = "Active roll")
+        val favorite = Roll(id = 2, name = "Archived favorite", archived = true, favorite = true)
+        val actions = mutableListOf<Pair<Roll, RollAction>>()
+        renderMain(
+            rolls = LoadState.Success(listOf(active, favorite)),
+            onRollClick = { error("Opening the overflow must not open the roll") },
+            onRollAction = { roll, action -> actions.add(roll to action) }
+        )
+        val menu = hasContentDescription(context.getString(R.string.RollActions))
+
+        composeTestRule.onAllNodes(menu)[1].performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.Unarchive)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.RemoveFromFavorites)).performClick()
+        assertEquals(listOf(favorite to RollAction.ToggleFavorite), actions)
+
+        composeTestRule.onAllNodes(menu)[0].performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.AddToFavorites)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.Archive)).performClick()
+        assertEquals(listOf(favorite to RollAction.ToggleFavorite, active to RollAction.ToggleArchive), actions)
+    }
+
+    @Test
     fun actionMode_whenRollsSelected_triggersActionCallbacks() {
         val roll1 = Roll(id = 1, name = "Portra 400 Trip")
         val roll2 = Roll(id = 2, name = "HP5 Street")
@@ -184,10 +211,12 @@ class MainContentTest {
         renderMain(
             rolls = LoadState.Success(listOf(roll1, roll2)),
             selectedRolls = hashSetOf(roll1),
-            onDelete = { deleteCount++ }
+            onDelete = { deleteCount++ },
+            onRollAction = { _, _ -> error("Roll actions are unavailable in selection mode") }
         )
 
         composeTestRule.onNodeWithText("1/2").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.RollActions)).assertDoesNotExist()
 
         // Delete opens confirmation dialog; cancel must not delete.
         composeTestRule.onNodeWithTag("action_mode_delete_button").performClick()

@@ -170,6 +170,7 @@
     <string name="EditCopiedFramesCountsBy">Edit copied frames\' counts by…</string>
     <string name="EditFrameCountsBy">Edit frame counts by…</string>
     <string name="EditLabel">Edit label</string>
+    <string name="EditLabels">Edit labels</string>
     <string name="EditLens">Edit lens</string>
     <string name="EditLightSource">Edit light source</string>
     <string name="EditLocation">Edit location</string>
@@ -293,6 +294,7 @@
     <string name="ManageLabels">Manage labels</string>
     <string name="Manufacturer">Manufacturer</string>
     <string name="Map">Map</string>
+    <string name="ShowOnMap">Show on map</string>
     <string name="MapType">Map type</string>
     <string name="MinApertureGreaterThanMax">Min aperture cannot be greater than max</string>
     <string name="MinFocalLengthGreaterThanMax">Min focal length cannot be greater than max</string>
@@ -369,6 +371,7 @@
     <string name="Required">Required</string>
     <string name="Reset">Reset</string>
     <string name="ReverseFrameCounts">Reverse frame counts</string>
+    <string name="RollActions">Roll actions</string>
     <string name="RollsActivated">Roll(s) unarchived</string>
     <string name="RollsArchived">Roll(s) archived</string>
     <string name="RollsAddedToFavorites">Roll(s) added to favorites</string>

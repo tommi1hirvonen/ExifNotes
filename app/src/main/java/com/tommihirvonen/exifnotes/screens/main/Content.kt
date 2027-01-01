@@ -170,6 +170,7 @@ fun MainContent(
     onUnfavorite: () -> Unit,
     onAddLabels: () -> Unit,
     onRemoveLabels: () -> Unit,
+    onRollAction: ((Roll, RollAction) -> Unit)? = null,
     navigationIcon: @Composable () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
@@ -302,7 +303,12 @@ fun MainContent(
                             }
                             onRollClick(roll)
                         },
-                        onLongClick = { toggleRollSelection(roll) }
+                        onLongClick = { toggleRollSelection(roll) },
+                        onAction = if (!actionModeEnabled && onRollAction != null) {
+                            { action -> onRollAction(roll, action) }
+                        } else {
+                            null
+                        }
                     )
                 }
             }

@@ -87,6 +87,7 @@ import com.tommihirvonen.exifnotes.core.entities.withDate
 import com.tommihirvonen.exifnotes.core.localDateTimeOrNull
 import com.tommihirvonen.exifnotes.di.export.RollExportOptionData
 import com.tommihirvonen.exifnotes.screens.MultiChoiceDialog
+import com.tommihirvonen.exifnotes.screens.RollLabelsDialog
 import com.tommihirvonen.exifnotes.screens.SimpleItemsDialog
 import com.tommihirvonen.exifnotes.screens.TimePickerDialog
 import com.tommihirvonen.exifnotes.screens.frameedit.CustomApertureDialog
@@ -262,18 +263,11 @@ fun FramesScreen(
         )
     }
     if (showLabels) {
-        val initialItems = labels.value.associateWith { label ->
-            roll.value.labels.any { it.id == label.id }
-        }
-        val title = stringResource(R.string.ManageLabels)
-        MultiChoiceDialog(
-            title = title,
-            initialItems = initialItems,
-            itemText = { it.name },
-            sortItemsBy = { it.name },
+        RollLabelsDialog(
+            roll = roll.value,
+            labels = labels.value,
             onDismiss = { showLabels = false },
-            onConfirm = { selectedLabels ->
-                val updated = roll.value.copy(labels = selectedLabels)
+            onConfirm = { updated ->
                 mainViewModel.submitRoll(updated)
                 framesViewModel.setRoll(updated)
             }

@@ -94,6 +94,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.google.maps.android.compose.MapType
 import com.tommihirvonen.exifnotes.R
 import com.tommihirvonen.exifnotes.core.entities.FilmStockFilterMode
+import com.tommihirvonen.exifnotes.core.entities.Label
+import com.tommihirvonen.exifnotes.core.entities.Roll
 import com.tommihirvonen.exifnotes.core.localDateTimeOrNull
 import com.tommihirvonen.exifnotes.util.epochMilliseconds
 import com.tommihirvonen.exifnotes.util.sortableDate
@@ -266,6 +268,23 @@ fun <TValue, TSort : Comparable<TSort>> MultiChoiceDialog(
             }
         }
     }
+}
+
+@Composable
+internal fun RollLabelsDialog(
+    roll: Roll,
+    labels: List<Label>,
+    onDismiss: () -> Unit,
+    onConfirm: (Roll) -> Unit
+) {
+    MultiChoiceDialog(
+        title = stringResource(R.string.ManageLabels),
+        initialItems = labels.associateWith { label -> roll.labels.any { it.id == label.id } },
+        itemText = { it.name },
+        sortItemsBy = { it.name },
+        onDismiss = onDismiss,
+        onConfirm = { onConfirm(roll.copy(labels = it)) }
+    )
 }
 
 @Composable

@@ -353,20 +353,29 @@ private fun TopAppBarActionMenu(
         )
     }
     if (showDeleteConfirmDialog) {
-        val title = pluralStringResource(R.plurals.ConfirmRollsDelete, selectedRollsCount, selectedRollsCount)
-        AlertDialog(
-            title = { Text(title) },
-            onDismissRequest = { showDeleteConfirmDialog = false },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text(stringResource(R.string.Cancel))
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = onDelete) {
-                    Text(stringResource(R.string.OK))
-                }
-            }
+        ConfirmRollsDeleteDialog(
+            rollCount = selectedRollsCount,
+            onDismiss = { showDeleteConfirmDialog = false },
+            onConfirm = onDelete
         )
     }
+}
+
+@Composable
+internal fun ConfirmRollsDeleteDialog(rollCount: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        title = { Text(pluralStringResource(R.plurals.ConfirmRollsDelete, rollCount, rollCount)) },
+        onDismissRequest = onDismiss,
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.Cancel)) }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onConfirm()
+            }) {
+                Text(stringResource(R.string.OK))
+            }
+        }
+    )
 }

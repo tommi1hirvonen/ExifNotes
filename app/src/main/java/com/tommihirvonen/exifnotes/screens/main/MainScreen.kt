@@ -66,6 +66,7 @@ import com.tommihirvonen.exifnotes.core.entities.RollFilterMode
 import com.tommihirvonen.exifnotes.core.entities.RollSortMode
 import com.tommihirvonen.exifnotes.data.repositories.RollCounts
 import com.tommihirvonen.exifnotes.screens.MultiChoiceDialog
+import com.tommihirvonen.exifnotes.screens.RollLabelsDialog
 import com.tommihirvonen.exifnotes.screens.gear.filmstocks.SelectFilmStockDialog
 import com.tommihirvonen.exifnotes.util.LoadState
 import kotlinx.coroutines.launch
@@ -77,6 +78,7 @@ fun MainScreen(
     onEditRoll: (Roll?) -> Unit,
     onNavigateToRoll: (Roll) -> Unit,
     onNavigateToMap: () -> Unit,
+    onNavigateToRollMap: (Roll) -> Unit,
     onNavigateToGear: () -> Unit,
     onNavigateToLabels: () -> Unit,
     onNavigateToSettings: () -> Unit
@@ -96,6 +98,8 @@ fun MainScreen(
     var showBatchEditDialog by remember { mutableStateOf(false) }
     var showBatchEditFilmStock by remember { mutableStateOf(false) }
     var showBatchEditISODialog by remember { mutableStateOf(false) }
+    var rollForLabels by remember { mutableStateOf<Roll?>(null) }
+    var rollForDeletion by remember { mutableStateOf<Roll?>(null) }
 
     MainContent(
         snackbarHostState = snackbarHostState,
@@ -114,6 +118,16 @@ fun MainScreen(
         onRollSortModeSet = mainViewModel::setRollSortMode,
         onFabClick = { onEditRoll(null) },
         onRollClick = onNavigateToRoll,
+        onRollAction = { roll, action ->
+            when (action) {
+                RollAction.Edit -> onEditRoll(roll)
+                RollAction.ToggleFavorite -> mainViewModel.submitRoll(roll.copy(favorite = !roll.favorite))
+                RollAction.ToggleArchive -> mainViewModel.submitRoll(roll.copy(archived = !roll.archived))
+                RollAction.EditLabels -> rollForLabels = roll
+                RollAction.ShowOnMap -> onNavigateToRollMap(roll)
+                RollAction.Delete -> rollForDeletion = roll
+            }
+        },
         toggleRollSelection = mainViewModel::toggleRollSelection,
         toggleRollSelectionAll = mainViewModel::toggleRollSelectionAll,
         toggleRollSelectionNone = mainViewModel::toggleRollSelectionNone,
@@ -156,6 +170,21 @@ fun MainScreen(
         onAddLabels = { showAddLabelsDialog = true },
         onRemoveLabels = { showRemoveLabelsDialog = true }
     )
+    rollForLabels?.let { roll ->
+        RollLabelsDialog(
+            roll = roll,
+            labels = labels.value,
+            onDismiss = { rollForLabels = null },
+            onConfirm = mainViewModel::submitRoll
+        )
+    }
+    rollForDeletion?.let { roll ->
+        ConfirmRollsDeleteDialog(
+            rollCount = 1,
+            onDismiss = { rollForDeletion = null },
+            onConfirm = { mainViewModel.deleteRoll(roll) }
+        )
+    }
     if (showAddLabelsDialog) {
         val message = stringResource(R.string.LabelsAdded)
         MultiChoiceDialog(
@@ -411,7 +440,8 @@ internal fun MainContent(
     onFavorite: () -> Unit,
     onUnfavorite: () -> Unit,
     onAddLabels: () -> Unit,
-    onRemoveLabels: () -> Unit
+    onRemoveLabels: () -> Unit,
+    onRollAction: ((Roll, RollAction) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     BoxWithConstraints {
@@ -453,6 +483,7 @@ internal fun MainContent(
                 onRollSortModeSet = onRollSortModeSet,
                 onFabClick = onFabClick,
                 onRollClick = onRollClick,
+                onRollAction = onRollAction,
                 toggleRollSelection = toggleRollSelection,
                 toggleRollSelectionAll = toggleRollSelectionAll,
                 toggleRollSelectionNone = toggleRollSelectionNone,

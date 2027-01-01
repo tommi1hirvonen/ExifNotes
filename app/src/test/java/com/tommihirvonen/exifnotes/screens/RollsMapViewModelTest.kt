@@ -56,7 +56,7 @@ class RollsMapViewModelTest {
         val second = fixture.rollRepository.addRoll(Roll(name = "Alpha", date = date))
         val rolls = MutableStateFlow<LoadState<List<Roll>>>(LoadState.InProgress())
         val viewModel = viewModelScopes.track(
-            RollsMapViewModel(application, rolls, fixture.frameRepository)
+            RollsMapViewModel(application, rolls, fixture.frameRepository, fixture.rollRepository)
         )
         val earlyFrame = Frame(rollId = second.id, count = 1, date = date)
         viewModel.submitFrame(earlyFrame)
@@ -75,6 +75,23 @@ class RollsMapViewModelTest {
             viewModel.allRolls.value.single { it.id == first.id }.frames)
         assertEquals(1, viewModel.selectedRolls.value.single { it.first.id == first.id }.first.frames.size)
         assertTrue(fixture.frameRepository.getFrames(first).isNotEmpty())
+    }
+
+    @Test
+    fun mapOpenedForRollSelectsItEvenWhenItIsMissingFromTheCurrentList() {
+        val first = fixture.rollRepository.addRoll(Roll(name = "First", date = date))
+        val second = fixture.rollRepository.addRoll(Roll(name = "Second", date = date, archived = true))
+        val frame = fixture.frameRepository.addFrame(Frame(rollId = second.id, count = 1, date = date))
+        val rolls = MutableStateFlow<LoadState<List<Roll>>>(LoadState.Success(listOf(first)))
+        val viewModel = viewModelScopes.track(
+            RollsMapViewModel(application, rolls, fixture.frameRepository, fixture.rollRepository, second.id)
+        )
+
+        awaitCondition { viewModel.selectedRolls.value.isNotEmpty() }
+        assertEquals(listOf(first.id, second.id), viewModel.allRolls.value.map { it.id })
+        val selected = viewModel.selectedRolls.value.single().first
+        assertEquals(second.id, selected.id)
+        assertEquals(listOf(frame.id), selected.frames.map { it.id })
     }
 
     private companion object {
