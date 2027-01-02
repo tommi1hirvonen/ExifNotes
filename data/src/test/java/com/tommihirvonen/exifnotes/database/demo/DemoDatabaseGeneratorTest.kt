@@ -82,6 +82,12 @@ class DemoDatabaseGeneratorTest {
         assertEquals(5, cameras.size)
         assertTrue(cameras.any { it.isFixedLens })
         assertTrue(cameras.any { it.isNotFixedLens })
+        cameras.forEach { camera ->
+            val speeds = camera.shutterSpeedValues(context).dropLast(2) // Bulb and NoValue
+            assertEquals("${camera.name} shortest shutter time", camera.minShutter, speeds.firstOrNull())
+            assertEquals("${camera.name} longest shutter time", camera.maxShutter, speeds.lastOrNull())
+            assertTrue("${camera.name} must have a shutter range", speeds.size > 1)
+        }
 
         // LensRepository.lenses returns interchangeable lenses only; fixed lenses live on Camera.lens.
         val lenses = dbFixture.lensRepository.lenses
@@ -101,6 +107,12 @@ class DemoDatabaseGeneratorTest {
         assertTrue(skylight.matchesThreadSize(fixedLens))
         assertTrue(skylight.id in fixedLens.filterIds)
         val allLenses = lenses + cameras.mapNotNull { it.lens }
+        allLenses.forEach { lens ->
+            val apertures = lens.apertureValues(context).filter { it.toDoubleOrNull() != null }
+            assertEquals("${lens.name} widest aperture", lens.maxAperture, apertures.firstOrNull())
+            assertEquals("${lens.name} smallest aperture", lens.minAperture, apertures.lastOrNull())
+            assertTrue("${lens.name} must have an aperture range", apertures.size > 1)
+        }
         val threadedFilters = filters.filter { it.threadSize != null }
         threadedFilters.forEach { filter ->
             val linkedLenses = allLenses.filter { filter.id in it.filterIds }
