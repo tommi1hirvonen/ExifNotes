@@ -35,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -45,14 +46,6 @@ class FilmStocksViewModel @Inject constructor(private val repository: FilmStockR
 
     private val _filmStocks = MutableStateFlow(emptyList<FilmStock>())
     private val _sortMode = MutableStateFlow(FilmStockSortMode.Name)
-
-    init {
-        viewModelScope.launch(Dispatchers.IO) {
-            allFilmStocks = repository.filmStocks
-            filteredFilmStocks = allFilmStocks
-            _filmStocks.value = filteredFilmStocks
-        }
-    }
 
     var filterSet = FilmStockFilterSet()
         set(value) {
@@ -135,6 +128,13 @@ class FilmStocksViewModel @Inject constructor(private val repository: FilmStockR
             FilmStockFilterMode.All -> true
             FilmStockFilterMode.PreAdded -> fs.isPreAdded
             FilmStockFilterMode.UserAdded -> !fs.isPreAdded
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            allFilmStocks = withContext(Dispatchers.IO) { repository.filmStocks }
+            applyFilters()
         }
     }
 }
