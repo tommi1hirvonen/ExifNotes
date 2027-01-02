@@ -23,12 +23,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -239,25 +241,32 @@ class LensEditContentTest {
     }
 
     @Test
-    fun fixedLensFlag_adjustsVisibleFields() {
+    fun fixedLens_allowsOptionalMakeModelAndSerialNumber() {
+        var serialNumber = ""
         renderLensEdit(
             title = context.getString(R.string.FixedLens),
             isFixedLens = true,
-            lens = Lens(
-                id = 1,
-                make = "Canon",
-                model = "FD 28mm f/2.8",
-                serialNumber = "12345",
-                minFocalLength = 28,
-                maxFocalLength = 28
-            )
+            lens = Lens(),
+            onSerialNumberChange = { serialNumber = it }
         )
 
-        composeTestRule.onNodeWithText(context.getString(R.string.Make)).assertDoesNotExist()
-        composeTestRule.onNodeWithText(context.getString(R.string.Model)).assertDoesNotExist()
-        composeTestRule.onNodeWithText(context.getString(R.string.SerialNumber)).assertDoesNotExist()
-        composeTestRule.onNodeWithText(context.getString(R.string.ThreadSize)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.Required)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.FixedLensNameHint)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.Make)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.Model)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.SerialNumber)).performTextReplacement("12345")
+        assertEquals("12345", serialNumber)
+        composeTestRule.onNodeWithText(context.getString(R.string.ThreadSize)).performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText(context.getString(R.string.ApertureIncrements))
+            .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun interchangeableLens_stillRequiresMakeAndModel() {
+        renderLensEdit()
+
+        composeTestRule.onAllNodesWithText(context.getString(R.string.Required)).assertCountEquals(2)
+        composeTestRule.onNodeWithText(context.getString(R.string.FixedLensNameHint)).assertDoesNotExist()
     }
 }
