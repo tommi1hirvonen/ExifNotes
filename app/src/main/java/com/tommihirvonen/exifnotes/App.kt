@@ -21,12 +21,16 @@ package com.tommihirvonen.exifnotes
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
@@ -109,11 +113,11 @@ fun App(onFinish: () -> Unit) {
                     onNavigateUp = { navController.navigateUp() },
                     onEditFilmStock = { filmStock ->
                         val route = RollFilmStockEdit(filmStockId = filmStock?.id ?: -1)
-                        navController.navigate(route = route)
+                        navController.navigateFrom(backStackEntry, route)
                     },
                     onEditCamera = { camera ->
                         val route = RollCameraEdit(cameraId = camera?.id ?: -1)
-                        navController.navigate(route = route)
+                        navController.navigateFrom(backStackEntry, route)
                     },
                     submitHandler = mainViewModel::submitRoll
                 )
@@ -124,7 +128,7 @@ fun App(onFinish: () -> Unit) {
                     rollId = frames.rollId,
                     mainViewModel = mainViewModel,
                     onEditRoll = {
-                        navController.navigate(route = FramesRollEdit(rollId = frames.rollId))
+                        navController.navigateFrom(backStackEntry, FramesRollEdit(rollId = frames.rollId))
                     },
                     onEditFrame = { request ->
                         val route = FrameEdit(
@@ -136,44 +140,54 @@ fun App(onFinish: () -> Unit) {
                             estimateDate = request.estimateDate,
                             useCurrentDateTimeForAppend = request.useCurrentDateTimeForAppend
                         )
-                        navController.navigate(route = route)
+                        navController.navigateFrom(backStackEntry, route)
                     },
                     onNavigateToMap = { _ ->
-                        navController.navigate(route = FramesMap)
+                        navController.navigateFrom(backStackEntry, FramesMap)
                     },
                     onNavigateToLocationPick = {
-                        navController.navigate(route = BatchLocationPick)
+                        navController.navigateFrom(backStackEntry, BatchLocationPick)
                     },
                     onNavigateUp = { navController.navigateUp() }
                 )
             }
             composable<FrameEdit> { backStackEntry ->
                 val frameEdit = backStackEntry.toRoute<FrameEdit>()
-                val framesEntry = remember(backStackEntry) { navController.getBackStackEntry<Frames>() }
+                val framesEntry = remember(backStackEntry) { navController.findBackStackEntry<Frames>() }
+                if (framesEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@composable
+                }
                 val framesViewModel = framesViewModel(framesEntry)
                 FrameEditScreen(
                     frameViewModel = frameEditorViewModel(backStackEntry),
                     onNavigateUp = { navController.navigateUp() },
-                    onNavigateToLocationPick = { navController.navigate(route = LocationPick) },
+                    onNavigateToLocationPick = {
+                        navController.navigateFrom(backStackEntry, LocationPick)
+                    },
                     onNavigateToFilterEdit = {
-                        navController.navigate(route = FrameFilterEdit(filterId = -1))
+                        navController.navigateFrom(backStackEntry, FrameFilterEdit(filterId = -1))
                     },
                     onNavigateToAccessoryEdit = {
-                        navController.navigate(route = FrameFilterEdit(filterId = -1, isAccessory = true))
+                        navController.navigateFrom(
+                            backStackEntry,
+                            FrameFilterEdit(filterId = -1, isAccessory = true)
+                        )
                     },
                     onNavigateToLensEdit = {
-                        navController.navigate(route = FrameLensEdit(lensId = -1))
+                        navController.navigateFrom(backStackEntry, FrameLensEdit(lensId = -1))
                     },
                     submitHandler = { framesViewModel.submitFrame(it, frameEdit.insert) }
                 )
             }
             composable<LocationPick> { backStackEntry ->
                 val frameEditEntry = remember(backStackEntry) {
-                    try {
-                        navController.getBackStackEntry<FrameEdit>()
-                    } catch (_: IllegalArgumentException) {
-                        navController.getBackStackEntry<RollsMapFrameEdit>()
-                    }
+                    navController.findBackStackEntry<FrameEdit>()
+                        ?: navController.findBackStackEntry<RollsMapFrameEdit>()
+                }
+                if (frameEditEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@composable
                 }
                 val frameViewModel = frameEditorViewModel(frameEditEntry)
                 LocationPickScreen(
@@ -187,8 +201,10 @@ fun App(onFinish: () -> Unit) {
                 )
             }
             composable<BatchLocationPick> { backStackEntry ->
-                val framesEntry = remember(backStackEntry) {
-                    navController.getBackStackEntry<Frames>()
+                val framesEntry = remember(backStackEntry) { navController.findBackStackEntry<Frames>() }
+                if (framesEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@composable
                 }
                 val framesViewModel = framesViewModel(framesEntry)
                 LocationPickScreen(
@@ -199,9 +215,14 @@ fun App(onFinish: () -> Unit) {
                         navController.navigateUp()
                     },
                     themeViewModel = themeViewModel
-                ) }
+                )
+            }
             composable<FramesMap> { backStackEntry ->
-                val framesEntry = remember(backStackEntry) { navController.getBackStackEntry<Frames>() }
+                val framesEntry = remember(backStackEntry) { navController.findBackStackEntry<Frames>() }
+                if (framesEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@composable
+                }
                 val framesViewModel = framesViewModel(framesEntry)
                 FramesMapScreen(
                     themeViewModel = themeViewModel,
@@ -214,24 +235,28 @@ fun App(onFinish: () -> Unit) {
                             previousFrameId = -1,
                             frameCount = 0
                         )
-                        navController.navigate(route = route)
+                        navController.navigateFrom(backStackEntry, route)
                     }
                 )
             }
             composable<FramesRollEdit> { backStackEntry ->
                 val rollEdit = backStackEntry.toRoute<FramesRollEdit>()
-                val framesEntry = remember(backStackEntry) { navController.getBackStackEntry<Frames>() }
+                val framesEntry = remember(backStackEntry) { navController.findBackStackEntry<Frames>() }
+                if (framesEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@composable
+                }
                 val framesViewModel = framesViewModel(framesEntry)
                 RollEditScreen(
                     rollId = rollEdit.rollId,
                     onNavigateUp = { navController.navigateUp() },
                     onEditFilmStock = { filmStock ->
                         val route = RollFilmStockEdit(filmStockId = filmStock?.id ?: -1)
-                        navController.navigate(route = route)
+                        navController.navigateFrom(backStackEntry, route)
                     },
                     onEditCamera = { camera ->
                         val route = RollCameraEdit(cameraId = camera?.id ?: -1)
-                        navController.navigate(route = route)
+                        navController.navigateFrom(backStackEntry, route)
                     },
                     submitHandler = { roll ->
                         mainViewModel.submitRoll(roll)
@@ -243,8 +268,9 @@ fun App(onFinish: () -> Unit) {
                 RollsMapScreen(
                     onNavigateUp = { navController.navigateUp() },
                     onFrameEdit = { frame ->
-                        navController.navigate(
-                            route = RollsMapFrameEdit(rollId = frame.rollId, frameId = frame.id)
+                        navController.navigateFrom(
+                            backStackEntry,
+                            RollsMapFrameEdit(rollId = frame.rollId, frameId = frame.id)
                         )
                     },
                     themeViewModel = themeViewModel,
@@ -253,25 +279,34 @@ fun App(onFinish: () -> Unit) {
                 )
             }
             composable<RollsMapFrameEdit> { backStackEntry ->
-                val rollsMapEntry = remember(backStackEntry) { navController.getBackStackEntry<RollsMap>() }
+                val rollsMapEntry = remember(backStackEntry) { navController.findBackStackEntry<RollsMap>() }
+                if (rollsMapEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@composable
+                }
                 val rollsMapViewModel = rollsMapViewModel(rollsMapEntry, mainViewModel)
                 FrameEditScreen(
                     frameViewModel = frameEditorViewModel(backStackEntry),
                     onNavigateUp = { navController.navigateUp() },
-                    onNavigateToLocationPick = { navController.navigate(route = LocationPick) },
+                    onNavigateToLocationPick = {
+                        navController.navigateFrom(backStackEntry, LocationPick)
+                    },
                     onNavigateToFilterEdit = {
-                        navController.navigate(route = FrameFilterEdit(filterId = -1))
+                        navController.navigateFrom(backStackEntry, FrameFilterEdit(filterId = -1))
                     },
                     onNavigateToAccessoryEdit = {
-                        navController.navigate(route = FrameFilterEdit(filterId = -1, isAccessory = true))
+                        navController.navigateFrom(
+                            backStackEntry,
+                            FrameFilterEdit(filterId = -1, isAccessory = true)
+                        )
                     },
                     onNavigateToLensEdit = {
-                        navController.navigate(route = FrameLensEdit(lensId = -1))
+                        navController.navigateFrom(backStackEntry, FrameLensEdit(lensId = -1))
                     },
                     submitHandler = rollsMapViewModel::submitFrame
                 )
             }
-            composable<Gear> {
+            composable<Gear> { backStackEntry ->
                 val gearViewModel = hiltViewModel<GearViewModel>()
                 val filmStocksViewModel = hiltViewModel<FilmStocksViewModel>()
                 GearScreen(
@@ -282,45 +317,50 @@ fun App(onFinish: () -> Unit) {
                         navController.navigateUp()
                     },
                     onEditCamera = { camera ->
-                        navController.navigate(route = CameraEdit(cameraId = camera?.id ?: -1))
+                        navController.navigateFrom(backStackEntry, CameraEdit(cameraId = camera?.id ?: -1))
                     },
                     onEditLens = { lens ->
                         val route = LensEdit(lensId = lens?.id ?: -1, fixedLens = false)
-                        navController.navigate(route = route)
+                        navController.navigateFrom(backStackEntry, route)
                     },
                     onEditFilter = { filter ->
-                        navController.navigate(route = FilterEdit(filter?.id ?: -1))
+                        navController.navigateFrom(backStackEntry, FilterEdit(filter?.id ?: -1))
                     },
                     onEditFilmStock = { filmStock ->
-                        navController.navigate(route = FilmStockEdit(filmStock?.id ?: -1))
+                        navController.navigateFrom(backStackEntry, FilmStockEdit(filmStock?.id ?: -1))
                     }
                 )
             }
             composable<CameraEdit> { backStackEntry ->
-                val gearEntry = remember(backStackEntry) { navController.getBackStackEntry<Gear>() }
+                val gearEntry = remember(backStackEntry) { navController.findBackStackEntry<Gear>() }
+                if (gearEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@composable
+                }
                 val gearViewModel = hiltViewModel<GearViewModel>(gearEntry)
                 val camera = backStackEntry.toRoute<CameraEdit>()
                 CameraEditScreen(
                     cameraId = camera.cameraId,
                     onNavigateUp = { navController.navigateUp() },
-                    onEditFixedLens = { navController.navigate(route = FixedLensEdit) },
+                    onEditFixedLens = { navController.navigateFrom(backStackEntry, FixedLensEdit) },
                     submitHandler = gearViewModel::submitCamera
                 )
             }
             composable<RollCameraEdit> { backStackEntry ->
                 val rollEditEntry = remember(backStackEntry) {
-                    try {
-                        navController.getBackStackEntry<RollEdit>()
-                    } catch (_: IllegalArgumentException) {
-                        navController.getBackStackEntry<FramesRollEdit>()
-                    }
+                    navController.findBackStackEntry<RollEdit>()
+                        ?: navController.findBackStackEntry<FramesRollEdit>()
+                }
+                if (rollEditEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@composable
                 }
                 val camera = backStackEntry.toRoute<RollCameraEdit>()
                 val rollViewModel = hiltViewModel<RollViewModel>(rollEditEntry)
                 CameraEditScreen(
                     cameraId = camera.cameraId,
                     onNavigateUp = { navController.navigateUp() },
-                    onEditFixedLens = { navController.navigate(route = FixedLensEdit) },
+                    onEditFixedLens = { navController.navigateFrom(backStackEntry, FixedLensEdit) },
                     submitHandler = { c ->
                         rollViewModel.submitCamera(c)
                         mainViewModel.loadAll()
@@ -329,11 +369,12 @@ fun App(onFinish: () -> Unit) {
             }
             composable<FixedLensEdit> { backStackEntry ->
                 val cameraEntry = remember(backStackEntry) {
-                    try {
-                        navController.getBackStackEntry<CameraEdit>()
-                    } catch (_: IllegalArgumentException) {
-                        navController.getBackStackEntry<RollCameraEdit>()
-                    }
+                    navController.findBackStackEntry<CameraEdit>()
+                        ?: navController.findBackStackEntry<RollCameraEdit>()
+                }
+                if (cameraEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@composable
                 }
                 val cameraViewModel = hiltViewModel<CameraViewModel>(cameraEntry)
                 FixedLensEditScreen(
@@ -346,7 +387,11 @@ fun App(onFinish: () -> Unit) {
                 )
             }
             composable<LensEdit> { backStackEntry ->
-                val gearEntry = remember(backStackEntry) { navController.getBackStackEntry<Gear>() }
+                val gearEntry = remember(backStackEntry) { navController.findBackStackEntry<Gear>() }
+                if (gearEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@composable
+                }
                 val gearViewModel = hiltViewModel<GearViewModel>(gearEntry)
                 val lens = backStackEntry.toRoute<LensEdit>()
                 InterchangeableLensEditScreen(
@@ -358,11 +403,12 @@ fun App(onFinish: () -> Unit) {
             composable<FrameLensEdit> { backStackEntry ->
                 val lensEdit = backStackEntry.toRoute<FrameLensEdit>()
                 val frameEditEntry = remember(backStackEntry) {
-                    try {
-                        navController.getBackStackEntry<FrameEdit>()
-                    } catch (_: IllegalArgumentException) {
-                        navController.getBackStackEntry<RollsMapFrameEdit>()
-                    }
+                    navController.findBackStackEntry<FrameEdit>()
+                        ?: navController.findBackStackEntry<RollsMapFrameEdit>()
+                }
+                if (frameEditEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@composable
                 }
                 val frameViewModel = frameEditorViewModel(frameEditEntry)
                 InterchangeableLensEditScreen(
@@ -372,7 +418,11 @@ fun App(onFinish: () -> Unit) {
                 )
             }
             dialog<FilterEdit> { backStackEntry ->
-                val gearEntry = remember(backStackEntry) { navController.getBackStackEntry<Gear>() }
+                val gearEntry = remember(backStackEntry) { navController.findBackStackEntry<Gear>() }
+                if (gearEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@dialog
+                }
                 val gearViewModel = hiltViewModel<GearViewModel>(gearEntry)
                 val filter = backStackEntry.toRoute<FilterEdit>()
                 FilterEditScreen(
@@ -384,11 +434,12 @@ fun App(onFinish: () -> Unit) {
             dialog<FrameFilterEdit> { backStackEntry ->
                 val filter = backStackEntry.toRoute<FrameFilterEdit>()
                 val frameEditEntry = remember(backStackEntry) {
-                    try {
-                        navController.getBackStackEntry<FrameEdit>()
-                    } catch (_: IllegalArgumentException) {
-                        navController.getBackStackEntry<RollsMapFrameEdit>()
-                    }
+                    navController.findBackStackEntry<FrameEdit>()
+                        ?: navController.findBackStackEntry<RollsMapFrameEdit>()
+                }
+                if (frameEditEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@dialog
                 }
                 val frameViewModel = frameEditorViewModel(frameEditEntry)
                 FilterEditScreen(
@@ -399,7 +450,11 @@ fun App(onFinish: () -> Unit) {
                 )
             }
             dialog<FilmStockEdit> { backStackEntry ->
-                val gearEntry = remember(backStackEntry) { navController.getBackStackEntry<Gear>() }
+                val gearEntry = remember(backStackEntry) { navController.findBackStackEntry<Gear>() }
+                if (gearEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@dialog
+                }
                 val filmStocksViewModel = hiltViewModel<FilmStocksViewModel>(gearEntry)
                 val filmStock = backStackEntry.toRoute<FilmStockEdit>()
                 FilmStockEditScreen(
@@ -409,7 +464,14 @@ fun App(onFinish: () -> Unit) {
                 )
             }
             dialog<RollFilmStockEdit> { backStackEntry ->
-                val rollEditEntry = remember(backStackEntry) { navController.getBackStackEntry<RollEdit>() }
+                val rollEditEntry = remember(backStackEntry) {
+                    navController.findBackStackEntry<RollEdit>()
+                        ?: navController.findBackStackEntry<FramesRollEdit>()
+                }
+                if (rollEditEntry == null) {
+                    DismissOrphanedEditor(navController, backStackEntry)
+                    return@dialog
+                }
                 val filmStock = backStackEntry.toRoute<RollFilmStockEdit>()
                 val rollViewModel = hiltViewModel<RollViewModel>(rollEditEntry)
                 FilmStockEditScreen(
@@ -460,6 +522,37 @@ fun App(onFinish: () -> Unit) {
                     mainViewModel = mainViewModel
                 )
             }
+        }
+    }
+}
+
+private fun NavController.navigateFrom(sourceEntry: NavBackStackEntry, route: Any) {
+    if (currentBackStackEntry === sourceEntry) {
+        navigate(route)
+    }
+}
+
+private inline fun <reified T : Any> NavController.findBackStackEntry(): NavBackStackEntry? =
+    try {
+        getBackStackEntry<T>()
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+/**
+ * Closes a screen when its parent is gone.
+ *
+ * If Back already closed it, the screen underneath stays open.
+ */
+@Composable
+internal fun DismissOrphanedEditor(
+    navController: NavController,
+    backStackEntry: NavBackStackEntry
+) {
+    val currentEntry by navController.currentBackStackEntryAsState()
+    LaunchedEffect(backStackEntry, currentEntry) {
+        if (navController.currentBackStackEntry === backStackEntry) {
+            navController.navigateUp()
         }
     }
 }
