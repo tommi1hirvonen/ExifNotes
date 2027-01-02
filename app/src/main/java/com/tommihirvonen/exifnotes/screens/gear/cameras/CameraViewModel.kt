@@ -52,7 +52,13 @@ class CameraViewModel @AssistedInject constructor(
     val context: Context get() = application.applicationContext
 
     private val _camera = MutableStateFlow(
-        cameraRepository.getCamera(cameraId) ?: Camera()
+        cameraRepository.getCamera(cameraId)?.let { camera ->
+            // Start inherited names blank so entering just a model doesn't keep the camera make.
+            val lens = camera.lens
+            if (lens != null && lens.make == camera.make && lens.model == camera.model) {
+                camera.copy(lens = lens.copy(make = null, model = null))
+            } else camera
+        } ?: Camera()
     )
     private val _makeError = MutableStateFlow(false)
     private val _modelError = MutableStateFlow(false)

@@ -111,6 +111,25 @@ class EditorViewModelTest {
     }
 
     @Test
+    fun cameraEditor_startsInheritedLensFieldsBlankAndKeepsAModelOnlyEdit() {
+        val cameras = fixture.cameraRepository
+        val camera = cameras.addCamera(
+            Camera(make = "Zeiss Ikon", model = "Ikonta", lens = Lens(serialNumber = "12345"))
+        )
+        assertEquals(camera.name, camera.lens?.name)
+        val editor = CameraViewModel(camera.id, application, cameras)
+        val lens = editor.camera.value.lens!!
+        assertNull(lens.make)
+        assertNull(lens.model)
+        assertEquals("12345", lens.serialNumber)
+
+        editor.setLens(lens.copy(model = "Tessar"))
+        cameras.updateCamera(editor.camera.value)
+        val reopened = CameraViewModel(camera.id, application, cameras)
+        assertEquals(lens.copy(make = "", model = "Tessar"), reopened.camera.value.lens)
+    }
+
+    @Test
     fun interchangeableLens_validatesFocalAndApertureRangesAndNormalizesCustomValues() {
         val viewModel = InterchangeableLensViewModel(application, 0, fixture.lensRepository)
 

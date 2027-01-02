@@ -103,6 +103,24 @@ class ExportBuildersTest {
     }
 
     @Test
+    fun partialLensNames_omitBlankTagsAndKeepSerialNumbers() {
+        val lens = Lens(make = "", model = "Tessar", serialNumber = "12345")
+        val roll = Roll(camera = Camera(make = "Zeiss Ikon", model = "Ikonta", lens = lens), date = date)
+        val frame = Frame(rollId = roll.id, lens = lens, date = date)
+        val builder = ExifToolCommandsBuilder(context)
+        val commands = builder.create(roll, listOf(frame), LineSeparatorOs.UNIX)
+
+        assertFalse(commands.contains("-LensMake="))
+        assertTrue(commands.contains("-LensModel=\"Tessar\" -Lens=\"Tessar\" -LensSerialNumber=\"12345\""))
+        assertTrue(CsvBuilder(context).create(roll, listOf(frame)).contains(",Tessar,12345,"))
+
+        val makeOnly = frame.copy(lens = Lens(make = "Zeiss", model = ""))
+        val makeCommands = builder.create(roll, listOf(makeOnly), LineSeparatorOs.UNIX)
+        assertFalse(makeCommands.contains("-LensModel="))
+        assertTrue(makeCommands.contains("-LensMake=\"Zeiss\" -Lens=\"Zeiss\""))
+    }
+
+    @Test
     fun exifToolCommands_normalizeNotesAndFractionalExposureCompensation() {
         preferences.edit()
             .putString(SettingsViewModel.KEY_EXIFTOOL_PATH, "/tools/")
@@ -134,6 +152,7 @@ class ExportBuildersTest {
 
         assertTrue(commands.startsWith("/tools/exiftool -m -Make=\"Acme\" -Model=\"Body\""))
         assertTrue(commands.contains("-LensModel=\"Prime + Acme 2x\""))
+        assertTrue(commands.contains("-Lens=\"Acme Prime + Acme 2x\""))
         assertTrue(commands.contains("-ExposureCompensation=\"-1.3333333333333333\""))
         assertTrue(commands.contains("-UserComment=\"Café 'window' second line\""))
         assertTrue(commands.contains("-OffsetTime=\"+02:00\""))

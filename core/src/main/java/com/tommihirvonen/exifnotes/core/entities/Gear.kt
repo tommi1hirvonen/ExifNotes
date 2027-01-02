@@ -36,7 +36,11 @@ sealed class Gear : Parcelable, Comparable<Gear> {
     abstract val make: String?
     abstract val model: String?
 
-    val name: String get() = "$make $model"
+    val name: String get() = when {
+        make.isNullOrBlank() -> model.orEmpty()
+        model.isNullOrBlank() -> make.orEmpty()
+        else -> "$make $model"
+    }
 
     override fun compareTo(other: Gear): Int {
         return name.compareTo(other.name, ignoreCase = true)

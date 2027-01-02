@@ -293,35 +293,38 @@ internal fun LensEditContent(
                     .padding(bottom = 16.dp)
                     .widthIn(min = 0.dp, max = 400.dp)
             ) {
-                if (!isFixedLens) {
-                    Row(modifier = Modifier.padding(top = 8.dp)) {
-                        OutlinedTextField(
-                            modifier = Modifier.fillMaxWidth(),
-                            value = lens.make ?: "",
-                            onValueChange = onMakeChange,
-                            label = { Text(stringResource(R.string.Make)) },
-                            supportingText = { Text(stringResource(R.string.Required)) },
-                            isError = makeError
-                        )
-                    }
-                    Row(modifier = Modifier.padding(top = 16.dp)) {
-                        OutlinedTextField(
-                            modifier = Modifier.fillMaxWidth(),
-                            value = lens.model ?: "",
-                            onValueChange = onModelChange,
-                            label = { Text(stringResource(R.string.Model)) },
-                            supportingText = { Text(stringResource(R.string.Required)) },
-                            isError = modelError
-                        )
-                    }
-                    Row(modifier = Modifier.padding(top = 16.dp)) {
-                        OutlinedTextField(
-                            modifier = Modifier.fillMaxWidth(),
-                            value = lens.serialNumber ?: "",
-                            onValueChange = onSerialNumberChange,
-                            label = { Text(stringResource(R.string.SerialNumber)) }
-                        )
-                    }
+                Row(modifier = Modifier.padding(top = 8.dp)) {
+                    OutlinedTextField(
+                        modifier = Modifier.fillMaxWidth(),
+                        value = lens.make ?: "",
+                        onValueChange = onMakeChange,
+                        label = { Text(stringResource(R.string.Make)) },
+                        supportingText = if (isFixedLens) null else {
+                            { Text(stringResource(R.string.Required)) }
+                        },
+                        isError = makeError
+                    )
+                }
+                Row(modifier = Modifier.padding(top = 16.dp)) {
+                    OutlinedTextField(
+                        modifier = Modifier.fillMaxWidth(),
+                        value = lens.model ?: "",
+                        onValueChange = onModelChange,
+                        label = { Text(stringResource(R.string.Model)) },
+                        supportingText = {
+                            val hint = if (isFixedLens) R.string.FixedLensNameHint else R.string.Required
+                            Text(stringResource(hint))
+                        },
+                        isError = modelError
+                    )
+                }
+                Row(modifier = Modifier.padding(top = 16.dp)) {
+                    OutlinedTextField(
+                        modifier = Modifier.fillMaxWidth(),
+                        value = lens.serialNumber ?: "",
+                        onValueChange = onSerialNumberChange,
+                        label = { Text(stringResource(R.string.SerialNumber)) }
+                    )
                 }
                 ThreadSizeField(lens.threadSize, onThreadSizeChange)
                 Column(modifier = Modifier.padding(top = 16.dp)) {

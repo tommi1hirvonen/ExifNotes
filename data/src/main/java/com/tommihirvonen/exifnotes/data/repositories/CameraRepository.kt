@@ -35,12 +35,19 @@ import javax.inject.Singleton
 class CameraRepository @Inject constructor(
     private val database: Database, private val lenses: LensRepository) {
 
+    private fun Camera.fixedLensForSave(inheritedName: Boolean = false): Lens? {
+        val fixed = lens ?: return null
+        val useCameraName = inheritedName || (fixed.make.isNullOrBlank() && fixed.model.isNullOrBlank())
+        // Both lens name columns are NOT NULL, even when only one part was entered.
+        return fixed.copy(
+            make = if (useCameraName) make else fixed.make.orEmpty().trim(),
+            model = if (useCameraName) model else fixed.model.orEmpty().trim(),
+            serialNumber = fixed.serialNumber?.takeIf(String::isNotBlank)
+        )
+    }
+
     fun addCamera(camera: Camera): Camera {
-        val lens = camera.lens?.let {
-            lenses.addLens(
-                it.copy(make = camera.make, model = camera.model)
-            )
-        }
+        val lens = camera.fixedLensForSave()?.let { lenses.addLens(it) }
         val id = database.insert(TABLE_CAMERAS, buildCameraContentValues(camera.copy(lens = lens)))
         return camera.copy(id = id, lens = lens)
     }
@@ -107,19 +114,23 @@ class CameraRepository @Inject constructor(
         .exists()
 
     fun updateCamera(camera: Camera): Pair<Int, Camera> {
-        // Check if the camera previously had a fixed lens.
-        val previousLensId = database
-            .from(TABLE_CAMERAS)
-            .select(KEY_LENS_ID)
-            .where { KEY_CAMERA_ID eq camera.id }
-            .firstOrNull { it.getLong(KEY_LENS_ID) }
-            ?: 0
-
         return database.writeTransaction {
+            // Older fixed lenses store the camera's name. Compare both parts before a rename.
+            val (previousLensId, inheritedName) = from(TABLE_CAMERAS)
+                .select(KEY_LENS_ID, KEY_CAMERA_MAKE, KEY_CAMERA_MODEL)
+                .where { KEY_CAMERA_ID eq camera.id }
+                .firstOrNull { row ->
+                    val id = row.getLongOrNull(KEY_LENS_ID) ?: 0L
+                    val lens = camera.lens
+                    val inherited = id > 0 && lens?.id == id &&
+                        lens.make == row.getString(KEY_CAMERA_MAKE) &&
+                        lens.model == row.getString(KEY_CAMERA_MODEL)
+                    id to inherited
+                } ?: (0L to false)
+
             // If the camera currently has a fixed lens, update/add it to the database.
             // This needs to be done first since the cameras table references the lenses table.
-            val lens = camera.lens
-                ?.copy(make = camera.make, model = camera.model)
+            val lens = camera.fixedLensForSave(inheritedName)
                 ?.let { l ->
                     if (lenses.updateLens(l, this) == 0) {
                         lenses.addLens(l, this)

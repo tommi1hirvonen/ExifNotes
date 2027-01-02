@@ -26,6 +26,7 @@ import com.tommihirvonen.exifnotes.core.entities.Roll
 import com.tommihirvonen.exifnotes.core.entities.effectiveAperture
 import com.tommihirvonen.exifnotes.core.entities.effectiveFocalLength
 import com.tommihirvonen.exifnotes.core.entities.effectiveLensModel
+import com.tommihirvonen.exifnotes.core.entities.effectiveLensName
 import com.tommihirvonen.exifnotes.core.entities.utcOffset
 import com.tommihirvonen.exifnotes.core.sortableDateTime
 import com.tommihirvonen.exifnotes.screens.settings.SettingsViewModel
@@ -107,18 +108,15 @@ class ExifToolCommandsBuilder @Inject constructor(@ApplicationContext context: C
             }
             val lens = frame.lens
             if (lens != null) {
-                val lensModel = frame.effectiveLensModel ?: lens.model
-                //LensMakeTag
-                stringBuilder.append(lensMakeTag).append(quote).append(lens.make).append(quote).append(space)
-                //LensModelTag
-                stringBuilder.append(lensModelTag).append(quote).append(lensModel).append(quote).append(space)
-                //LensTag
-                stringBuilder.append(lensTag).append(quote).append(lens.make).append(space)
-                    .append(lensModel).append(quote).append(space)
-                //LensSerialNumber
-                val serialNumber = lens.serialNumber
-                if (serialNumber?.isNotEmpty() == true) stringBuilder.append(lensSerialNumberTag).append(quote).append(serialNumber)
-                    .append(quote).append(space)
+                fun appendLensTag(tag: String, value: String?) {
+                    if (!value.isNullOrBlank()) {
+                        stringBuilder.append(tag).append(quote).append(value).append(quote).append(space)
+                    }
+                }
+                appendLensTag(lensMakeTag, lens.make)
+                appendLensTag(lensModelTag, frame.effectiveLensModel)
+                appendLensTag(lensTag, frame.effectiveLensName)
+                appendLensTag(lensSerialNumberTag, lens.serialNumber)
             }
             val date = frame.date
             //DateTime

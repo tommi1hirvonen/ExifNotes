@@ -95,6 +95,29 @@ class CameraRepositoryTest {
     }
 
     @Test
+    fun fixed_lens_keeps_its_name_and_serial_when_the_camera_is_renamed() {
+        val db = DatabaseTestFixture(context)
+        fixture = db
+        val lens = TestEntities.lens(make = "Carl Zeiss Jena", model = "Tessar", serialNumber = "12345")
+        val camera = db.cameraRepository.addCamera(
+            TestEntities.fixedLensCamera(make = "Zeiss Ikon", model = "Ikonta", lens = lens)
+        )
+        val loaded = db.cameraRepository.getCamera(camera.id)!!
+        val fixed = loaded.lens!!
+        assertEquals(lens.copy(id = fixed.id), fixed)
+        val roll = db.rollRepository.addRoll(TestEntities.roll(camera = loaded))
+        val frame = db.frameRepository.addFrame(TestEntities.frame(rollId = roll.id, lens = fixed))
+
+        db.cameraRepository.updateCamera(loaded.copy(model = "Ikonta 521/2"))
+        assertEquals(fixed, db.frameRepository.getFrame(frame.id)?.lens)
+
+        val renamed = db.cameraRepository.getCamera(camera.id)!!
+        db.cameraRepository.updateCamera(renamed.copy(lens = fixed.copy(make = "", model = " ")))
+        val inherited = db.frameRepository.getFrame(frame.id)!!.lens!!
+        assertEquals(fixed.copy(make = renamed.make, model = renamed.model), inherited)
+    }
+
+    @Test
     fun update_adds_a_new_fixed_lens_and_roll_links_mark_camera_in_use() {
         val testFixture = DatabaseTestFixture(context)
         fixture = testFixture

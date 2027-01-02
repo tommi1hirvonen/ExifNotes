@@ -92,10 +92,12 @@ val Frame.effectiveAperture: Double? get() {
     return apertureValue * converterFactor * extensionFactor
 }
 
-val Frame.effectiveLensModel: String? get() {
-    val lensModel = lens?.model ?: return null
-    return listOf(lensModel).plus(accessories.map(Filter::name)).joinToString(" + ")
-}
+private fun Frame.withAccessories(name: String) =
+    listOf(name).plus(accessories.map(Filter::name)).joinToString(" + ")
+
+val Frame.effectiveLensModel: String? get() = lens?.model?.takeIf(String::isNotBlank)?.let(::withAccessories)
+
+val Frame.effectiveLensName: String? get() = lens?.name?.takeIf(String::isNotBlank)?.let(::withAccessories)
 
 fun List<Frame>.sorted(context: Context, sortMode: FrameSortMode): List<Frame> =
     sortedWith(sortMode.getComparator(context))
