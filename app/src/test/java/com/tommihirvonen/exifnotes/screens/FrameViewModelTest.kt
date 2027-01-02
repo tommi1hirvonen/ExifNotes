@@ -481,15 +481,13 @@ class FrameViewModelTest {
     }
 
     @Test
-    fun addingFrameWithFabUsesCurrentTimeInsteadOfPreviousFrameOffset() {
+    fun addingFrameWithFabUsesCurrentTimeWithoutWarningWhenPreviousFrameHasNoTimeZone() {
         val roll = fixture.rollRepository.addRoll(Roll(name = "Append", date = date))
         val previousFrame = fixture.frameRepository.addFrame(
             Frame(
                 rollId = roll.id,
                 count = 1,
-                date = LocalDateTime.of(2024, 6, 7, 8, 9),
-                timeZoneId = "UTC",
-                utcOffsetSeconds = 0
+                date = LocalDateTime.of(2024, 6, 7, 8, 9)
             )
         )
         val client = mockClient { error("No request expected") }
@@ -510,6 +508,7 @@ class FrameViewModelTest {
 
         assertFalse(viewModel.frame.value.date.isBefore(before))
         assertFalse(viewModel.frame.value.date.isAfter(after))
+        assertFalse(viewModel.dateEstimateNeedsReview.value)
         assertFalse(viewModel.shiftsExistingFrames.value)
     }
 

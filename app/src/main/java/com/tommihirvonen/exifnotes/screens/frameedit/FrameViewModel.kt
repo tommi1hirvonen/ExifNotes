@@ -89,17 +89,13 @@ internal fun estimateFrameDateTime(
 ): FrameDateEstimate {
     val previousFrame = frames.filter { it.count < frameCount }.maxByOrNull(Frame::count)
     val nextFrame = frames.filter { it.count >= frameCount }.minByOrNull(Frame::count)
+    val useCurrentTime = useCurrentDateTimeForAppend && nextFrame == null
     val previousInstant = previousFrame?.toInstantOrNull()
     val nextInstant = nextFrame?.toInstantOrNull()
 
     val (instant, needsReview) = when {
-        previousFrame == null && nextFrame == null ->
+        useCurrentTime ->
             now.toInstant() to false
-        previousFrame == null && nextInstant != null ->
-            nextInstant.minus(Duration.ofMinutes(5)) to false
-        nextFrame == null && previousInstant != null ->
-            if (useCurrentDateTimeForAppend) now.toInstant() to false
-            else previousInstant.plus(Duration.ofMinutes(5)) to false
         previousInstant != null && nextInstant != null && nextInstant.isAfter(previousInstant) -> {
             val midpoint = previousInstant.plus(
                 Duration.between(previousInstant, nextInstant).dividedBy(2)
@@ -107,18 +103,18 @@ internal fun estimateFrameDateTime(
             if (midpoint.isAfter(previousInstant) && midpoint.isBefore(nextInstant)) {
                 midpoint to false
             } else {
-                (previousInstant.plus(Duration.ofMinutes(5))) to true
+                previousInstant.plus(Duration.ofMinutes(5)) to true
             }
         }
         else -> {
             val fallback = previousInstant?.plus(Duration.ofMinutes(5))
                 ?: nextInstant?.minus(Duration.ofMinutes(5))
                 ?: now.toInstant()
-            fallback to true
+            fallback to (previousFrame != null && nextFrame != null)
         }
     }
 
-    val zone = if (useCurrentDateTimeForAppend && nextFrame == null && !preferPreviousTimeZone) {
+    val zone = if (useCurrentTime && !preferPreviousTimeZone) {
         now.zone
     } else {
         previousFrame?.zoneOrNull() ?: nextFrame?.zoneOrNull() ?: now.zone
