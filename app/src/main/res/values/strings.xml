@@ -464,6 +464,7 @@
         \n\n\u2022 Record lens accessories such as teleconverters and focal reducers with their optical factors
         \n\u2022 Improve exported metadata with 35 mm-equivalent focal lengths, fractional focal lengths, normalized exposure values, and artist and copyright fields in JSON
         \n\u2022 Store lens and filter thread sizes and match compatible gear by size
+        \n\u2022 Edit the lens make and model of fixed lens cameras
         \n\u2022 Look up frame time zones from locations, set or clear them manually, and sort frames by time with UTC offsets
         \n\u2022 Export and share a roll as a ZIP with its JSON data and complementary photos
         \n\u2022 Insert frames before or after an existing frame, with timestamps estimated from neighboring frames
@@ -473,14 +474,16 @@
         \n\u2022 Validate and upgrade database backups before restoring them, and explain why an import failed
         \n\u2022 Show favorite and archive actions that apply to the selected rolls and fix roll list refreshes
         \n\u2022 Fix complementary photo exports for large libraries and keep shared exports available after an app restart
+        \n\u2022 Fix minor navigation bugs between edit screens
         \n
     </string>
     <string name="VersionHistory">Version history</string>
-    <string name="VersionHistoryStatement"><b>v1.24.0 2027-01-01:</b>
+    <string name="VersionHistoryStatement"><b>v1.24.0 2027-01-02:</b>
         \n\nNew features
         \n\n\u2022 Record lens accessories such as teleconverters and focal reducers with their optical factors
         \n\u2022 Improve exported metadata with 35 mm-equivalent focal lengths, fractional focal lengths, normalized exposure values, and artist and copyright fields in JSON
         \n\u2022 Store lens and filter thread sizes and match compatible gear by size
+        \n\u2022 Edit the lens make and model of fixed lens cameras
         \n\u2022 Look up frame time zones from locations, set or clear them manually, and sort frames by time with UTC offsets
         \n\u2022 Export and share a roll as a ZIP with its JSON data and complementary photos
         \n\u2022 Insert frames before or after an existing frame, with timestamps estimated from neighboring frames
@@ -490,6 +493,7 @@
         \n\u2022 Validate and upgrade database backups before restoring them, and explain why an import failed
         \n\u2022 Show favorite and archive actions that apply to the selected rolls and fix roll list refreshes
         \n\u2022 Fix complementary photo exports for large libraries and keep shared exports available after an app restart
+        \n\u2022 Fix minor navigation bugs between edit screens
         \n\n<b>v1.23.0 2026-08-22:</b>
         \n\u2022 Targeting Android 17
         \n\n<b>v1.22.2 2025-09-27:</b>
